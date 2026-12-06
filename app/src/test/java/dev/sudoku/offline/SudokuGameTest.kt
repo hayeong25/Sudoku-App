@@ -9,6 +9,21 @@ import org.junit.Test
 
 class SudokuGameTest {
     @Test
+    fun publishedPuzzleIdsAndGivensCannotBeChangedThroughOneGame() {
+        val original = SudokuPuzzles.newGame()
+        val firstGiven = original.givens.first()
+        val firstId = original.puzzleId
+
+        runCatching { (original.givens as MutableList<Int>)[0] = 10 }
+        runCatching { (SudokuPuzzles.ids as MutableList<String>)[0] = "invalid" }
+
+        val reopened = SudokuPuzzles.newGame()
+        assertEquals(firstId, reopened.puzzleId)
+        assertEquals(firstGiven, reopened.givens.first())
+        assertTrue(reopened.conflicts.isEmpty())
+    }
+
+    @Test
     fun bundledPuzzlesHaveDistinctStartsAndUniqueSolutions() {
         assertTrue(SudokuPuzzles.ids.size >= 2)
         assertEquals(SudokuPuzzles.ids.size, SudokuPuzzles.ids.distinct().size)

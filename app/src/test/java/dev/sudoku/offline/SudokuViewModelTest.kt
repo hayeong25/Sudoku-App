@@ -21,6 +21,78 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SudokuViewModelTest {
     @Test
+    fun unreadableSaveRequiresExplicitResetAndReadErrorsCannotResetIt() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val resets = mutableListOf<SudokuGame>()
+        var failure: IOException = IOException("temporary read failure")
+        val model = SudokuViewModel(
+            load = { throw failure },
+            save = { error("Read error must not write progress") },
+            reset = { resets.add(it) },
+        )
+        try {
+            runCurrent()
+            model.resetUnreadable()
+            runCurrent()
+            assertTrue(resets.isEmpty())
+            assertFalse(model.state.value.unreadableSave)
+
+            failure = UnreadableSaveException()
+            model.retry()
+            runCurrent()
+            assertTrue(model.state.value.unreadableSave)
+            assertNull(model.state.value.game)
+            assertTrue(resets.isEmpty())
+
+            model.resetUnreadable()
+            advanceUntilIdle()
+            assertEquals(listOf(SudokuPuzzles.newGame()), resets)
+            assertEquals(resets.single(), model.state.value.game)
+            assertFalse(model.state.value.storageError)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun controlsFromAnOldScreenCannotChangeTheNewPuzzle() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val original = SudokuPuzzles.newGame()
+        val next = SudokuPuzzles.newGame(SudokuPuzzles.ids[1])
+        val blank = next.givens.indexOf(0)
+        val releaseWrite = CompletableDeferred<Unit>()
+        val writes = mutableListOf<SudokuGame>()
+        val model = SudokuViewModel({ original }, {
+            releaseWrite.await()
+            writes.add(it)
+        })
+        try {
+            runCurrent()
+            val oldSession = model.state.value.session
+            model.newGame(original, oldSession)
+            runCurrent()
+            model.select(blank, oldSession)
+            model.toggleNotes(oldSession)
+            model.digit(8, oldSession)
+            releaseWrite.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(next), writes)
+            assertNull(model.state.value.selectedCell)
+            assertFalse(model.state.value.noteMode)
+            val currentSession = model.state.value.session
+            model.select(blank, currentSession)
+            model.digit(8, currentSession)
+            advanceUntilIdle()
+            assertEquals(next.input(blank, 8, false), model.state.value.game)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun aNewGameActionCannotDiscardAnEditThatItsScreenHasNotShown() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val original = SudokuPuzzles.newGame()

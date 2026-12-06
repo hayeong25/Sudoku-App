@@ -8,16 +8,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+internal class UnreadableSaveException(cause: Throwable? = null) : IOException(cause)
+
 internal data class SudokuState(
     val game: SudokuGame? = null,
     val selectedCell: Int? = null,
     val noteMode: Boolean = false,
     val storageError: Boolean = false,
+    val unreadableSave: Boolean = false,
+    val session: Long = 0,
 )
 
 internal class SudokuViewModel(
     private val load: suspend () -> SudokuGame,
     private val save: suspend (SudokuGame) -> Unit,
+    private val reset: suspend (SudokuGame) -> Unit = save,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(SudokuState())
     private val actions = Channel<suspend () -> Unit>(Channel.UNLIMITED)
@@ -32,29 +37,31 @@ internal class SudokuViewModel(
         }
     }
 
-    fun select(cell: Int) = change { state, game ->
+    fun select(cell: Int, session: Long = state.value.session) = change(session) { state, game ->
         if (cell in game.values.indices) state.copy(selectedCell = cell) else state
     }
 
-    fun digit(digit: Int) = change { state, game ->
+    fun digit(digit: Int, session: Long = state.value.session) = change(session) { state, game ->
         val cell = state.selectedCell
         if (cell == null || game.isComplete) state else state.copy(game = game.input(cell, digit, state.noteMode))
     }
 
-    fun toggleNotes() = change { state, _ -> state.copy(noteMode = !state.noteMode) }
+    fun toggleNotes(session: Long = state.value.session) = change(session) { state, _ ->
+        state.copy(noteMode = !state.noteMode)
+    }
 
-    fun erase() = change { state, game ->
+    fun erase(session: Long = state.value.session) = change(session) { state, game ->
         val cell = state.selectedCell
         if (cell == null || game.isComplete) state else state.copy(game = game.erase(cell))
     }
 
-    fun undo() = change { state, game -> state.copy(game = game.undo()) }
+    fun undo(session: Long = state.value.session) = change(session) { state, game -> state.copy(game = game.undo()) }
 
-    fun newGame(expected: SudokuGame) = change { state, game ->
+    fun newGame(expected: SudokuGame, session: Long = state.value.session) = change(session) { state, game ->
         if (game != expected) return@change state
         val ids = SudokuPuzzles.ids
         val nextId = ids[(ids.indexOf(game.puzzleId) + 1) % ids.size]
-        SudokuState(game = SudokuPuzzles.newGame(nextId))
+        SudokuState(game = SudokuPuzzles.newGame(nextId), session = state.session + 1)
     }
 
     fun retry() {
@@ -66,11 +73,26 @@ internal class SudokuViewModel(
         }
     }
 
-    private fun change(update: (SudokuState, SudokuGame) -> SudokuState) {
+    fun resetUnreadable() {
+        actions.trySend {
+            val current = mutableState.value
+            if (current.unreadableSave) {
+                val game = SudokuPuzzles.newGame()
+                try {
+                    reset(game)
+                    mutableState.value = SudokuState(game = game, session = current.session + 1)
+                } catch (_: IOException) {
+                    loadGame()
+                }
+            }
+        }
+    }
+
+    private fun change(session: Long, update: (SudokuState, SudokuGame) -> SudokuState) {
         actions.trySend {
             val current = mutableState.value
             val game = current.game
-            if (game != null && !current.storageError) {
+            if (game != null && !current.storageError && current.session == session) {
                 val next = update(current, game)
                 if (next.game == game) mutableState.value = next else saveGame(next)
             }
@@ -80,6 +102,8 @@ internal class SudokuViewModel(
     private suspend fun loadGame() {
         try {
             mutableState.value = SudokuState(game = load())
+        } catch (_: UnreadableSaveException) {
+            mutableState.value = SudokuState(storageError = true, unreadableSave = true)
         } catch (_: IOException) {
             mutableState.value = SudokuState(storageError = true)
         }

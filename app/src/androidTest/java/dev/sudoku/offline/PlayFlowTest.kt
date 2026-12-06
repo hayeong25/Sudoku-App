@@ -1,5 +1,6 @@
 package dev.sudoku.offline
 
+import android.content.res.Configuration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -15,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +25,28 @@ import org.junit.runner.RunWith
 class PlayFlowTest {
     @get:Rule
     val compose = createEmptyComposeRule()
+
+    @Test
+    fun launchWindowBackgroundMatchesDayAndNight() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        for ((nightMode, expectedColor) in listOf(
+            Configuration.UI_MODE_NIGHT_NO to 0xFFF7F6F0.toInt(),
+            Configuration.UI_MODE_NIGHT_YES to 0xFF111520.toInt(),
+        )) {
+            val config = Configuration(context.resources.configuration)
+            config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMode
+            val themedContext = context.createConfigurationContext(config)
+            val theme = themedContext.resources.newTheme().apply {
+                applyStyle(context.applicationInfo.theme, true)
+            }
+            val attributes = theme.obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground))
+            try {
+                assertEquals(expectedColor, attributes.getColor(0, 0))
+            } finally {
+                attributes.recycle()
+            }
+        }
+    }
 
     @Test
     fun openedGameCanBeFinishedAndReopenedFromLocalStorage() {

@@ -3,12 +3,16 @@ package dev.sudoku.offline
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -19,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -96,6 +101,59 @@ class SudokuScreenTest {
 
         compose.onNodeWithText("1").assertIsNotEnabled()
         compose.onNodeWithText(context.getString(R.string.erase)).assertIsEnabled()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun physicalKeyboardMovesAndEditsTheFocusedCell() {
+        val initial = SudokuPuzzles.newGame()
+        val game = mutableStateOf(initial)
+        val selection = mutableStateOf<Int?>(null)
+        compose.setContent {
+            SudokuScreen(
+                game = game.value,
+                selectedCell = selection.value,
+                noteMode = false,
+                onSelect = { selection.value = it },
+                onDigit = { digit -> game.value = game.value.input(checkNotNull(selection.value), digit, false) },
+                onNoteMode = {},
+                onErase = { game.value = game.value.erase(checkNotNull(selection.value)) },
+                onUndo = {},
+                onNewGame = {},
+            )
+        }
+
+        val first = compose.onNodeWithContentDescription(cellDescription(initial, 0))
+        first.performTouchInput { click() }
+        first.assertIsFocused().performKeyInput {
+            keyDown(Key.Four)
+            keyUp(Key.Four)
+            keyDown(Key.DirectionRight)
+            keyUp(Key.DirectionRight)
+        }
+        val second = compose.onNodeWithContentDescription(cellDescription(initial, 1))
+        second.assertIsSelected().assertIsFocused().performKeyInput {
+            keyDown(Key.NumPad5)
+            keyUp(Key.NumPad5)
+        }
+        compose.runOnIdle {
+            assertEquals(4, game.value.values[0])
+            assertEquals(5, game.value.values[1])
+        }
+        compose.onRoot().performKeyInput {
+            keyDown(Key.Backspace)
+            keyUp(Key.Backspace)
+        }
+        compose.runOnIdle { assertEquals(0, game.value.values[1]) }
+
+        val given = initial.givens.indexOfFirst { it != 0 }
+        compose.onNodeWithContentDescription(cellDescription(initial, given))
+            .performTouchInput { click() }
+            .performKeyInput {
+                keyDown(Key.One)
+                keyUp(Key.One)
+            }
+        compose.runOnIdle { assertEquals(initial.givens[given], game.value.values[given]) }
     }
 
     @Test
@@ -191,6 +249,35 @@ class SudokuScreenTest {
             val node = compose.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode()
             assertEquals(label, node.size.height.toFloat(), node.boundsInRoot.height, 1f)
         }
+    }
+
+    @Test
+    fun narrowWindowWithLargeTextStacksTheHeader() {
+        val game = SudokuPuzzles.newGame()
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                Box(Modifier.size(242.dp, 440.dp)) {
+                    SudokuScreen(
+                        game = game,
+                        selectedCell = null,
+                        noteMode = false,
+                        onSelect = {},
+                        onDigit = {},
+                        onNoteMode = {},
+                        onErase = {},
+                        onUndo = {},
+                        onNewGame = {},
+                    )
+                }
+            }
+        }
+
+        val title = compose.onNodeWithText(context.getString(R.string.app_name))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithText(context.getString(R.string.new_game))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(button.top >= title.bottom)
     }
 
     @Test

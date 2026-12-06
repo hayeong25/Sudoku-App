@@ -1,5 +1,7 @@
 package dev.sudoku.offline
 
+import java.util.Collections
+
 internal const val SUDOKU_HISTORY_LIMIT = 200
 
 data class SudokuMove(val cell: Int, val value: Int, val notes: Int)
@@ -114,9 +116,9 @@ object SudokuPuzzles {
             "502703600" +
             "070000032"
         ),
-    ).mapValues { (_, digits) -> digits.map(Char::digitToInt) }
+    ).mapValues { (_, digits) -> Collections.unmodifiableList(digits.map(Char::digitToInt)) }
 
-    val ids: List<String> = puzzles.keys.toList()
+    val ids: List<String> = Collections.unmodifiableList(puzzles.keys.toList())
 
     fun newGame(puzzleId: String = ids.first()): SudokuGame {
         val givens = puzzles.getValue(puzzleId)
