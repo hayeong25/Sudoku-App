@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sudoku</string>
+    <string name="loading">Loading your puzzle…</string>
+    <string name="new_game">New puzzle</string>
+    <string name="cancel">Cancel</string>
+    <string name="discard">Start new puzzle</string>
+    <string name="discard_progress">Start a new puzzle?</string>
+    <string name="discard_message">Your current puzzle progress will be lost.</string>
+    <string name="puzzle_complete">Puzzle complete</string>
+    <string name="puzzle_has_conflicts">Check repeated numbers</string>
+    <plurals name="cells_remaining">
+        <item quantity="one">%d cell left</item>
+        <item quantity="other">%d cells left</item>
+    </plurals>
+    <string name="notes">Notes</string>
+    <string name="erase">Erase</string>
+    <string name="undo">Undo</string>
+    <string name="cell_position">Row %1$d, column %2$d, %3$s</string>
+    <string name="cell_empty">blank</string>
+    <string name="cell_given">given %d</string>
+    <string name="cell_entered">%d</string>
+    <string name="cell_notes">notes %s</string>
+    <string name="cell_conflict">Conflicting number</string>
+</resources>

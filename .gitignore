@@ -1,0 +1,17 @@
+.gradle/
+.idea/
+.kotlin/
+*.iml
+**/build/
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+/스도쿠-유료-출시-로드맵.md
+/docs/superpowers/
+/docs/2026-12-07-sudoku-second-review.md
+/docs/2026-12-09-sudoku-audit.md
+/docs/2026-12-09-sudoku-remediation.md
+/docs/release/play-release-checklist.md
+/docs/release/store-listing.md

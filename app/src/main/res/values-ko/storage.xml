@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_error">게임을 불러오거나 저장할 수 없습니다.</string>
+    <string name="storage_retry">다시 시도</string>
+</resources>

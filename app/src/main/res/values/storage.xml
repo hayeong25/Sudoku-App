@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_error">Your game could not be read or saved.</string>
+    <string name="storage_retry">Try again</string>
+</resources>
