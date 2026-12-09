@@ -12,6 +12,7 @@ data class SudokuGame(
     val values: List<Int>,
     val notes: List<Int>,
     val history: List<SudokuMove> = emptyList(),
+    val historyWasDamaged: Boolean = false,
 ) {
     val conflicts: Set<Int>
         get() = buildSet {
@@ -32,6 +33,9 @@ data class SudokuGame(
 
     val isComplete: Boolean
         get() = values.none { it == 0 } && conflicts.isEmpty()
+
+    val hasProgress: Boolean
+        get() = history.isNotEmpty() || values != givens || notes.any { it != 0 }
 
     fun input(cell: Int, digit: Int, noteMode: Boolean): SudokuGame {
         if (!canEdit(cell) || digit !in 1..9) return this
@@ -81,8 +85,14 @@ data class SudokuGame(
     }
 }
 
+internal enum class SudokuDifficulty(val idPrefix: String) {
+    EASY("easy"),
+    MEDIUM("medium"),
+    HARD("hard"),
+}
+
 object SudokuPuzzles {
-    private val puzzles = mapOf(
+    private val legacyPuzzles = mapOf(
         "puzzle-001" to (
             "000806930" +
             "070090004" +
@@ -116,9 +126,26 @@ object SudokuPuzzles {
             "502703600" +
             "070000032"
         ),
-    ).mapValues { (_, digits) -> Collections.unmodifiableList(digits.map(Char::digitToInt)) }
+    )
 
+    private val idsByDifficulty = SudokuDifficulty.entries.associateWith { difficulty ->
+        List(100) { index -> "${difficulty.idPrefix}-${(index + 1).toString().padStart(3, '0')}" }
+    }
+    private val puzzles = buildMap {
+        putAll(legacyPuzzles)
+        for ((difficulty, ids) in idsByDifficulty) {
+            val grids = puzzleCatalog.getValue(difficulty)
+            check(grids.size == ids.size)
+            ids.forEachIndexed { index, id -> put(id, grids[index]) }
+        }
+    }.mapValues { (_, digits) -> Collections.unmodifiableList(digits.map(Char::digitToInt)) }
     val ids: List<String> = Collections.unmodifiableList(puzzles.keys.toList())
+
+    internal fun nextId(difficulty: SudokuDifficulty, currentId: String): String {
+        val options = idsByDifficulty.getValue(difficulty)
+        val currentIndex = options.indexOf(currentId)
+        return if (currentIndex < 0) options.random() else options[(currentIndex + 1) % options.size]
+    }
 
     fun newGame(puzzleId: String = ids.first()): SudokuGame {
         val givens = puzzles.getValue(puzzleId)

@@ -8,19 +8,17 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,12 +26,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,24 +47,33 @@ class MainActivity : ComponentActivity() {
         val store = LocalGameStore(applicationContext)
         val factory = viewModelFactory { initializer { SudokuViewModel(store::load, store::save, store::reset) } }
         val model = ViewModelProvider(this, factory)[SudokuViewModel::class.java]
+        val hingeBounds = WindowInfoTracker.getOrCreate(this).windowLayoutInfo(this).map { layout ->
+            layout.displayFeatures.filterIsInstance<FoldingFeature>()
+                .firstOrNull { it.isSeparating || it.occlusionType == FoldingFeature.OcclusionType.FULL }
+                ?.bounds?.let { IntRect(it.left, it.top, it.right, it.bottom) }
+        }
 
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
+            val hinge by hingeBounds.collectAsStateWithLifecycle(initialValue = null)
             val game = state.game
             val session = state.session
             var confirmReset by rememberSaveable { mutableStateOf(false) }
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            var chooseDifficulty by rememberSaveable(session) { mutableStateOf(false) }
+            var pendingPuzzleId by rememberSaveable(session) { mutableStateOf<String?>(null) }
+            var showPrivacy by rememberSaveable { mutableStateOf(false) }
+            val colors = sudokuColors(isSystemInDarkTheme())
+            MaterialTheme(colorScheme = colors) {
+                Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
                     if (state.storageError || game == null) {
-                        Box(
-                            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        SudokuViewport(hinge, Modifier.padding(24.dp)) {
                             Column(
+                                modifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Text(
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                     text = stringResource(when {
                                         state.unreadableSave -> R.string.storage_unreadable
                                         state.storageError -> R.string.storage_error
@@ -75,6 +89,9 @@ class MainActivity : ComponentActivity() {
                                         Text(stringResource(R.string.storage_reset))
                                     }
                                 }
+                                TextButton(onClick = { showPrivacy = true }) {
+                                    Text(stringResource(R.string.privacy_title))
+                                }
                             }
                         }
                     } else {
@@ -87,12 +104,16 @@ class MainActivity : ComponentActivity() {
                             onNoteMode = { model.toggleNotes(session) },
                             onErase = { model.erase(session) },
                             onUndo = { model.undo(session) },
-                            onNewGame = { model.newGame(game, session) },
+                            onNewGame = { chooseDifficulty = true },
+                            separatingHinge = hinge,
+                            confirmBeforeNewGame = false,
+                            onShowPrivacy = { showPrivacy = true },
                         )
                     }
                 }
                 if (confirmReset && state.unreadableSave) {
-                    AlertDialog(
+                    SudokuAlertDialog(
+                        separatingHinge = hinge,
                         onDismissRequest = { confirmReset = false },
                         title = { Text(stringResource(R.string.storage_reset)) },
                         text = { Text(stringResource(R.string.discard_message)) },
@@ -107,7 +128,87 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+                if (game != null && !state.storageError) {
+                    if (chooseDifficulty) {
+                        DifficultyDialog(hinge, onDismiss = { chooseDifficulty = false }) { difficulty ->
+                            chooseDifficulty = false
+                            val nextPuzzleId = SudokuPuzzles.nextId(difficulty, game.puzzleId)
+                            if (game.hasProgress && !game.isComplete) {
+                                pendingPuzzleId = nextPuzzleId
+                            } else {
+                                model.newGame(game, session, nextPuzzleId)
+                            }
+                        }
+                    }
+                    pendingPuzzleId?.let { nextPuzzleId ->
+                        SudokuAlertDialog(
+                            separatingHinge = hinge,
+                            onDismissRequest = { pendingPuzzleId = null },
+                            title = { Text(stringResource(R.string.discard_progress)) },
+                            text = { Text(stringResource(R.string.discard_message)) },
+                            confirmButton = {
+                                Button(onClick = {
+                                    pendingPuzzleId = null
+                                    model.newGame(game, session, nextPuzzleId)
+                                }) { Text(stringResource(R.string.discard)) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pendingPuzzleId = null }) {
+                                    Text(stringResource(R.string.cancel))
+                                }
+                            },
+                        )
+                    }
+                }
+                if (showPrivacy) {
+                    SudokuAlertDialog(
+                        separatingHinge = hinge,
+                        onDismissRequest = { showPrivacy = false },
+                        title = { Text(stringResource(R.string.privacy_title)) },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.privacy_details),
+                                modifier = Modifier.verticalScroll(rememberScrollState()),
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showPrivacy = false }) { Text(stringResource(R.string.close)) }
+                        },
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun DifficultyDialog(
+    separatingHinge: IntRect?,
+    onDismiss: () -> Unit,
+    onChoose: (SudokuDifficulty) -> Unit,
+) {
+    SudokuAlertDialog(
+        separatingHinge = separatingHinge,
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.choose_difficulty)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                for (difficulty in SudokuDifficulty.entries) {
+                    val label = when (difficulty) {
+                        SudokuDifficulty.EASY -> R.string.difficulty_easy
+                        SudokuDifficulty.MEDIUM -> R.string.difficulty_medium
+                        SudokuDifficulty.HARD -> R.string.difficulty_hard
+                    }
+                    TextButton(onClick = { onChoose(difficulty) }, modifier = Modifier.fillMaxWidth()) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                            Text(stringResource(label))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }

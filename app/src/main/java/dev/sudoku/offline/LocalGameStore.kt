@@ -2,7 +2,9 @@ package dev.sudoku.offline
 
 import android.content.Context
 import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -19,17 +21,22 @@ private val Context.sudokuDataStore by preferencesDataStore(
     },
 )
 
-internal class LocalGameStore(context: Context) {
-    private val dataStore = context.applicationContext.sudokuDataStore
+internal class LocalGameStore(private val dataStore: DataStore<Preferences>) {
+    constructor(context: Context) : this(context.applicationContext.sudokuDataStore)
+
     private val snapshotKey = stringPreferencesKey("snapshot")
 
     suspend fun load(): SudokuGame {
         val snapshot = try {
-            dataStore.data.first()[snapshotKey]
+            dataStore.data.first().asMap()[snapshotKey]
         } catch (cause: CorruptionException) {
             throw UnreadableSaveException(cause)
         }
-        return if (snapshot == null) SudokuPuzzles.newGame() else decodeGame(snapshot) ?: throw UnreadableSaveException()
+        return when (snapshot) {
+            null -> SudokuPuzzles.newGame()
+            is String -> decodeGame(snapshot) ?: throw UnreadableSaveException()
+            else -> throw UnreadableSaveException()
+        }
     }
 
     suspend fun save(game: SudokuGame) {

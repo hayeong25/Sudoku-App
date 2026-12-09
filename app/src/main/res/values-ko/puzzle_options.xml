@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="choose_difficulty">난이도 선택</string>
+    <string name="difficulty_easy">쉬움</string>
+    <string name="difficulty_medium">보통</string>
+    <string name="difficulty_hard">어려움</string>
+    <string name="privacy_title">개인정보처리방침</string>
+    <string name="privacy_details">이 앱은 계정, 광고, 분석 도구 없이 오프라인으로 작동합니다. 앱은 개인정보를 수집하거나 전송하지 않습니다. 퍼즐 진행 상황, 메모, 되돌리기 기록은 이 기기에 저장됩니다. 설정에서 앱의 저장공간을 지우거나 앱을 삭제하면 기록도 삭제됩니다. 구매는 Google Play에서 별도로 처리합니다.</string>
+    <string name="close">닫기</string>
+</resources>

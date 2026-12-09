@@ -18,7 +18,7 @@ class GameSnapshotTest {
         )
         assertEquals(4, restored.values[0])
         assertEquals(32, restored.notes[1])
-        assertEquals(snapshot, encodeGame(restored))
+        assertEquals(restored, decodeGame(encodeGame(restored)))
     }
 
     @Test
@@ -34,13 +34,96 @@ class GameSnapshotTest {
     }
 
     @Test
+    fun detectsChangesThatWouldTurnUndoIntoAnInventedEntry() {
+        val game = SudokuPuzzles.newGame()
+        val blank = game.givens.indexOf(0)
+        val erased = game.input(blank, 4, false).erase(blank)
+        val snapshot = encodeGame(erased)
+        val changed = snapshot.replace("$blank:4:0", "$blank:5:0")
+
+        assertEquals("2", snapshot.substringBefore('|'))
+        assertEquals(erased, decodeGame(snapshot))
+        val recovered = requireNotNull(decodeGame(changed))
+        assertEquals(erased.copy(history = emptyList(), historyWasDamaged = true), recovered)
+        assertEquals(recovered, recovered.undo())
+        val edited = recovered.input(blank, 2, false)
+        assertEquals(true, edited.historyWasDamaged)
+        assertEquals(edited.copy(historyWasDamaged = false), decodeGame(encodeGame(edited)))
+    }
+
+    @Test
+    fun rejectsChangedProgressEvenIfTheGridRemainsValid() {
+        val game = SudokuPuzzles.newGame()
+        val blank = game.givens.indexOf(0)
+        val edited = game.input(blank, 4, false)
+        val cells = edited.values.joinToString("")
+        val changedCells = cells.replaceRange(blank, blank + 1, "5")
+
+        assertNull(decodeGame(encodeGame(edited).replace(cells, changedCells)))
+    }
+
+    @Test
+    fun dropsAnImpossibleLegacyNoteTransitionWithoutChangingTheBoard() {
+        val game = SudokuPuzzles.newGame()
+        val blank = game.givens.indexOf(0)
+        val notes = List(81) { if (it == blank) (1 shl 3) or (1 shl 5) else 0 }
+        val snapshot = "1|${game.puzzleId}|${game.givens.joinToString("")}|${notes.joinToString(",")}|$blank:0:0"
+
+        assertEquals(game.copy(notes = notes, historyWasDamaged = true), decodeGame(snapshot))
+    }
+
+    @Test
+    fun anUnverifiableShortLegacyHistoryCannotIntroduceANine() {
+        val game = SudokuPuzzles.newGame()
+        val blank = game.givens.indexOf(0)
+        val snapshot = legacySnapshot(game.copy(history = listOf(SudokuMove(blank, 9, 0))))
+
+        val restored = requireNotNull(decodeGame(snapshot))
+
+        assertEquals(game.copy(historyWasDamaged = true), restored)
+        assertEquals(restored, restored.undo())
+    }
+
+    @Test
+    fun protectsProgressAndNotesWhenLegacyUndoAfterTruncationIsUnverifiable() {
+        val game = SudokuPuzzles.newGame()
+        val blank = game.givens.indexOf(0)
+        val noteCell = game.givens.indices.first { it != blank && game.givens[it] == 0 }
+        var edited = game.input(blank, 4, false).input(noteCell, 6, true)
+        repeat(SUDOKU_HISTORY_LIMIT) { index ->
+            edited = edited.input(blank, if (index % 2 == 0) 5 else 6, false)
+        }
+        repeat(SUDOKU_HISTORY_LIMIT - 1) { edited = edited.undo() }
+
+        assertEquals(1, edited.history.size)
+        assertEquals(4, edited.undo().values[blank])
+        val recovered = requireNotNull(decodeGame(legacySnapshot(edited)))
+        assertEquals(edited.copy(history = emptyList(), historyWasDamaged = true), recovered)
+        assertEquals(edited, decodeGame(encodeGame(edited)))
+    }
+
+    @Test
+    fun preservesFullLegacyHistoryEvenWhenItsEarliestMoveWasTruncated() {
+        val game = SudokuPuzzles.newGame()
+        val blank = game.givens.indexOf(0)
+        var edited = game.input(blank, 4, false)
+        repeat(SUDOKU_HISTORY_LIMIT) { index ->
+            edited = edited.input(blank, if (index % 2 == 0) 5 else 6, false)
+        }
+
+        assertEquals(SUDOKU_HISTORY_LIMIT, edited.history.size)
+        assertEquals(edited, decodeGame(legacySnapshot(edited)))
+    }
+
+    @Test
     fun rejectsUnknownVersionPuzzleAndTruncatedSnapshots() {
         val game = SudokuPuzzles.newGame()
         val snapshot = encodeGame(game)
 
         assertNull(decodeGame(snapshot.replaceBefore('|', "999")))
         assertNull(decodeGame(snapshot.replace("|${game.puzzleId}|", "|missing|")))
-        assertNull(decodeGame(snapshot.substringBeforeLast('|')))
+        assertNull(decodeGame(snapshot.split('|').take(4).joinToString("|")))
+        assertEquals(game.copy(historyWasDamaged = true), decodeGame(snapshot.substringBeforeLast('|')))
     }
 
     @Test
@@ -50,7 +133,8 @@ class GameSnapshotTest {
         val edited = game.values.toMutableList().apply { this[given] = 0 }
 
         assertNull(decodeGame(encodeGame(game.copy(values = edited))))
-        assertNull(decodeGame(encodeGame(game.copy(history = listOf(SudokuMove(given, 0, 0))))))
+        val invalidHistory = game.copy(history = listOf(SudokuMove(given, 0, 0)))
+        assertEquals(game.copy(historyWasDamaged = true), decodeGame(encodeGame(invalidHistory)))
     }
 
     @Test
@@ -61,4 +145,12 @@ class GameSnapshotTest {
 
         assertNull(decodeGame(encodeGame(game.copy(notes = invalidNotes))))
     }
+
+    private fun legacySnapshot(game: SudokuGame): String = listOf(
+        "1",
+        game.puzzleId,
+        game.values.joinToString(""),
+        game.notes.joinToString(","),
+        game.history.joinToString(",") { "${it.cell}:${it.value}:${it.notes}" },
+    ).joinToString("|")
 }

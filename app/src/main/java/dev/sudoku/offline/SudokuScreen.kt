@@ -8,11 +8,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,14 +22,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -45,12 +48,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -65,6 +70,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -86,8 +94,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 private const val BoardSide = 9
 private const val BoxSide = 3
@@ -129,6 +140,58 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF5B647B),
 )
 
+internal fun sudokuColors(dark: Boolean): ColorScheme = if (dark) DarkColors else LightColors
+
+internal fun sudokuGridColor(colors: ColorScheme): Color = colors.outline
+
+internal fun sudokuPane(content: IntRect, hinge: IntRect?): IntRect {
+    if (hinge == null || hinge.right <= content.left || hinge.left >= content.right ||
+        hinge.bottom <= content.top || hinge.top >= content.bottom
+    ) return content
+
+    if (hinge.height > hinge.width) {
+        val left = content.copy(right = maxOf(content.left, hinge.left))
+        val right = content.copy(left = minOf(content.right, hinge.right))
+        return if (left.width >= right.width) left else right
+    }
+    val top = content.copy(bottom = maxOf(content.top, hinge.top))
+    val bottom = content.copy(top = minOf(content.bottom, hinge.bottom))
+    return if (top.height >= bottom.height) top else bottom
+}
+
+@Composable
+internal fun SudokuViewport(
+    hinge: IntRect?,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxWithConstraintsScope.() -> Unit,
+) {
+    var windowOrigin by remember { mutableStateOf<IntOffset?>(null) }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).then(modifier)
+            .onGloballyPositioned {
+                val position = it.positionInWindow()
+                if (position.x.isFinite() && position.y.isFinite()) {
+                    windowOrigin = IntOffset(position.x.roundToInt(), position.y.roundToInt())
+                }
+            },
+        contentAlignment = AbsoluteAlignment.TopLeft,
+    ) {
+        if (hinge != null && windowOrigin == null) return@BoxWithConstraints
+        val origin = windowOrigin ?: IntOffset.Zero
+        val density = LocalDensity.current
+        val visible = with(density) {
+            IntRect(origin.x, origin.y, origin.x + maxWidth.roundToPx(), origin.y + maxHeight.roundToPx())
+        }
+        val pane = sudokuPane(visible, hinge)
+        if (pane.isEmpty) return@BoxWithConstraints
+        BoxWithConstraints(
+            Modifier.absoluteOffset { IntOffset(pane.left - origin.x, pane.top - origin.y) }
+                .size(with(density) { pane.width.toDp() }, with(density) { pane.height.toDp() }),
+            content = content,
+        )
+    }
+}
+
 @Composable
 fun SudokuScreen(
     game: SudokuGame,
@@ -141,20 +204,22 @@ fun SudokuScreen(
     onUndo: () -> Unit,
     onNewGame: () -> Unit,
     modifier: Modifier = Modifier,
+    separatingHinge: IntRect? = null,
+    onShowPrivacy: (() -> Unit)? = null,
+    confirmBeforeNewGame: Boolean = true,
 ) {
     var confirmNewGame by rememberSaveable { mutableStateOf(false) }
     val conflicts = game.conflicts
     val remaining = game.values.count { it == 0 }
-    val colors = if (isSystemInDarkTheme()) DarkColors else LightColors
+    val colors = sudokuColors(isSystemInDarkTheme())
     val selected = selectedCell?.takeIf { it in game.values.indices }
+    val selectedNotes = selected?.let { game.notes[it] } ?: 0
     val canEdit = selected != null && game.givens[selected] == 0 && !game.isComplete
     val canEnterDigit = selected != null && canEdit && (!noteMode || game.values[selected] == 0)
     val canErase = selected != null && canEdit &&
         (game.values[selected] != 0 || game.notes[selected] != 0)
     val startNewGame = {
-        val hasProgress = game.history.isNotEmpty() ||
-            game.values != game.givens || game.notes.any { it != 0 }
-        if (!game.isComplete && hasProgress) {
+        if (confirmBeforeNewGame && !game.isComplete && game.hasProgress) {
             confirmNewGame = true
         } else {
             onNewGame()
@@ -163,10 +228,9 @@ fun SudokuScreen(
 
     MaterialTheme(colorScheme = colors) {
         Surface(modifier.fillMaxSize(), color = colors.background) {
-            BoxWithConstraints(
-                Modifier.fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            SudokuViewport(
+                separatingHinge,
+                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 val wide = maxWidth >= 560.dp
                 val contentWidth = minOf(maxWidth, if (wide) 812.dp else 464.dp)
@@ -174,11 +238,14 @@ fun SudokuScreen(
                     (contentWidth < 280.dp && LocalDensity.current.fontScale > 1.3f)
                 val keypadColumns = if (wide || contentWidth < 264.dp) 3 else 5
                 val keypadRows = (BoardSide + keypadColumns - 1) / keypadColumns
+                val headerHeight = (if (stackHeader) 176.dp else 64.dp) +
+                    (if (selectedNotes != 0) 24.dp else 0.dp) +
+                    (if (game.historyWasDamaged) 28.dp else 0.dp) +
+                    (if (onShowPrivacy != null) minimumControlHeight else 0.dp)
                 val boardWidth = if (wide) {
-                    minOf(contentWidth - 238.dp, 464.dp, maxOf(204.dp, maxHeight - 92.dp))
+                    minOf(contentWidth - 238.dp, 464.dp, maxOf(204.dp, maxHeight - headerHeight - 28.dp))
                 } else {
                     val controlsHeight = minimumControlHeight * (keypadRows + 1) + controlGap * keypadRows
-                    val headerHeight = if (stackHeader) 176.dp else 64.dp
                     val boardHeight = maxHeight - headerHeight - screenGap * 2 - controlsHeight
                     minOf(contentWidth, maxOf(216.dp, boardHeight))
                 }
@@ -191,38 +258,31 @@ fun SudokuScreen(
                         remaining = remaining,
                         complete = game.isComplete,
                         hasConflicts = conflicts.isNotEmpty(),
+                        selectedNotes = selectedNotes,
+                        historyWasDamaged = game.historyWasDamaged,
                         onNewGame = startNewGame,
+                        onShowPrivacy = onShowPrivacy,
                         stacked = stackHeader,
                         modifier = Modifier.width(contentWidth),
                     )
-                    if (wide) {
-                        Row(
-                            modifier = Modifier.width(contentWidth),
-                            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SudokuBoard(game, selected, conflicts, onSelect, onDigit, onErase, boardWidth)
+                    BoardAndKeypad(
+                        wide = wide,
+                        modifier = Modifier.width(contentWidth),
+                        board = { SudokuBoard(game, selected, conflicts, onSelect, onDigit, onErase, boardWidth) },
+                        keypad = {
                             PuzzleControls(
                                 noteMode, canEnterDigit, canErase, game.history.isNotEmpty(), keypadColumns,
                                 onDigit, onNoteMode, onErase, onUndo,
-                                modifier = Modifier.widthIn(max = 280.dp).weight(1f, fill = false),
                             )
-                        }
-                    } else {
-                        SudokuBoard(game, selected, conflicts, onSelect, onDigit, onErase, boardWidth)
-                        PuzzleControls(
-                            noteMode, canEnterDigit, canErase, game.history.isNotEmpty(),
-                            keypadColumns,
-                            onDigit, onNoteMode, onErase, onUndo,
-                            modifier = Modifier.width(contentWidth),
-                        )
-                    }
+                        },
+                    )
                 }
             }
         }
 
         if (confirmNewGame) {
-            AlertDialog(
+            SudokuAlertDialog(
+                separatingHinge = separatingHinge,
                 onDismissRequest = { confirmNewGame = false },
                 title = { Text(stringResource(R.string.discard_progress)) },
                 text = { Text(stringResource(R.string.discard_message)) },
@@ -249,7 +309,10 @@ private fun PuzzleHeader(
     remaining: Int,
     complete: Boolean,
     hasConflicts: Boolean,
+    selectedNotes: Int,
+    historyWasDamaged: Boolean,
     onNewGame: () -> Unit,
+    onShowPrivacy: (() -> Unit)?,
     stacked: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -273,16 +336,42 @@ private fun PuzzleHeader(
                 color = if (hasConflicts) colors.error else colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (selectedNotes != 0) {
+                Text(
+                    stringResource(R.string.cell_notes, formatNotes(selectedNotes)),
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (historyWasDamaged) {
+                Text(
+                    stringResource(R.string.undo_history_recovered),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
     val action: @Composable () -> Unit = {
         val buttonWidth = if (stacked) Modifier else Modifier.widthIn(max = 148.dp)
-        OutlinedButton(
-            onClick = onNewGame,
-            modifier = buttonWidth.heightIn(min = minimumControlHeight),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Text(stringResource(R.string.new_game), textAlign = TextAlign.Center)
+        Column(horizontalAlignment = if (stacked) Alignment.Start else Alignment.End) {
+            OutlinedButton(
+                onClick = onNewGame,
+                modifier = buttonWidth.heightIn(min = minimumControlHeight),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(stringResource(R.string.new_game), textAlign = TextAlign.Center)
+            }
+            if (onShowPrivacy != null) {
+                TextButton(
+                    onClick = onShowPrivacy,
+                    modifier = buttonWidth.heightIn(min = minimumControlHeight),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text(stringResource(R.string.privacy_title), textAlign = TextAlign.Center)
+                }
+            }
         }
     }
     if (stacked) {
@@ -298,6 +387,43 @@ private fun PuzzleHeader(
         ) {
             title(Modifier.weight(1f))
             action()
+        }
+    }
+}
+
+@Composable
+private fun BoardAndKeypad(
+    wide: Boolean,
+    modifier: Modifier,
+    board: @Composable () -> Unit,
+    keypad: @Composable () -> Unit,
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            board()
+            keypad()
+        },
+    ) { children, constraints ->
+        val width = constraints.maxWidth
+        val gap = (if (wide) 18.dp else screenGap).roundToPx()
+        val boardPlaceable = children[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val keypadWidth = if (wide) (width - boardPlaceable.width - gap).coerceIn(0, 280.dp.roundToPx()) else width
+        val keypadPlaceable = children[1].measure(
+            constraints.copy(minWidth = keypadWidth, maxWidth = keypadWidth, minHeight = 0),
+        )
+        if (wide) {
+            val height = maxOf(boardPlaceable.height, keypadPlaceable.height)
+            val start = (width - boardPlaceable.width - gap - keypadPlaceable.width) / 2
+            layout(width, height) {
+                boardPlaceable.placeRelative(start, (height - boardPlaceable.height) / 2)
+                keypadPlaceable.placeRelative(start + boardPlaceable.width + gap, (height - keypadPlaceable.height) / 2)
+            }
+        } else {
+            layout(width, boardPlaceable.height + gap + keypadPlaceable.height) {
+                boardPlaceable.placeRelative((width - boardPlaceable.width) / 2, 0)
+                keypadPlaceable.placeRelative(0, boardPlaceable.height + gap)
+            }
         }
     }
 }
@@ -326,7 +452,10 @@ private fun SudokuBoard(
         val fraction = (0.57f * fontScale).coerceIn(0.48f, 0.72f)
         (width / BoardSide * fraction).toSp()
     }
-    val noteSize = with(LocalDensity.current) { (width / BoardSide * 0.23f).toSp() }
+    val noteSize = with(LocalDensity.current) {
+        val fraction = (0.8f * fontScale).coerceIn(0.75f, 0.98f)
+        ((width / BoardSide - 2.dp).coerceAtLeast(0.dp) / BoxSide * fraction).toSp()
+    }
     val valueStyle = TextStyle(fontSize = valueSize, platformStyle = PlatformTextStyle(includeFontPadding = false))
     val noteStyle = TextStyle(fontSize = noteSize, platformStyle = PlatformTextStyle(includeFontPadding = false))
     val frame = RoundedCornerShape(6.dp)
@@ -339,12 +468,14 @@ private fun SudokuBoard(
             Modifier.width(width).aspectRatio(1f).clip(frame).drawWithContent {
                 drawContent()
                 for (index in 1 until BoardSide) {
-                    val offset = size.width * index / BoardSide
                     val boxLine = index % BoxSide == 0
-                    val color = if (boxLine) colors.outline else colors.outlineVariant
-                    val lineWidth = if (boxLine) 2.dp.toPx() else 1.dp.toPx()
-                    drawLine(color, Offset(offset, 0f), Offset(offset, size.height), lineWidth)
-                    drawLine(color, Offset(0f, offset), Offset(size.width, offset), lineWidth)
+                    val color = sudokuGridColor(colors)
+                    val pixels = (if (boxLine) 2.dp else 1.dp).roundToPx().coerceAtLeast(1)
+                    val offset = size.width * index / BoardSide
+                    val center = if (pixels % 2 == 0) offset.roundToInt().toFloat() else offset.toInt() + 0.5f
+                    val lineWidth = pixels.toFloat()
+                    drawLine(color, Offset(center, 0f), Offset(center, size.height), lineWidth)
+                    drawLine(color, Offset(0f, center), Offset(size.width, center), lineWidth)
                 }
                 val stroke = 2.dp.toPx()
                 drawRect(
@@ -381,10 +512,7 @@ private fun SudokuBoard(
                         val valueDescription = when {
                             given -> stringResource(R.string.cell_given, value)
                             value != 0 -> stringResource(R.string.cell_entered, value)
-                            notes != 0 -> stringResource(
-                                R.string.cell_notes,
-                                (1..BoardSide).filter { notes and (1 shl it) != 0 }.joinToString(),
-                            )
+                            notes != 0 -> stringResource(R.string.cell_notes, formatNotes(notes))
                             else -> stringResource(R.string.cell_empty)
                         }
                         val description = stringResource(
@@ -401,6 +529,7 @@ private fun SudokuBoard(
                                 .background(background).then(selectionBorder)
                                 .focusRequester(cellFocus[cell])
                                 .focusProperties { canFocus = true }
+                                .onFocusChanged { if (it.isFocused) onSelect(cell) }
                                 .onPreviewKeyEvent { event ->
                                     if (event.type != KeyEventType.KeyDown ||
                                         event.isAltPressed || event.isCtrlPressed ||
@@ -414,7 +543,7 @@ private fun SudokuBoard(
                                     if (event.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent true
 
                                     if (neighbor != null) {
-                                        if (cellFocus[neighbor].requestFocus()) onSelect(neighbor)
+                                        cellFocus[neighbor].requestFocus()
                                     } else if (!given && !complete) {
                                         if (digit != null) {
                                             onSelect(cell)
@@ -427,8 +556,7 @@ private fun SudokuBoard(
                                     true
                                 }
                                 .clickable(role = Role.Button) {
-                                    onSelect(cell)
-                                    cellFocus[cell].requestFocus()
+                                    if (!cellFocus[cell].requestFocus()) onSelect(cell)
                                 }
                                 .semantics {
                                     contentDescription = description
@@ -477,6 +605,9 @@ private fun SudokuBoard(
         }
     }
 }
+
+private fun formatNotes(notes: Int): String =
+    (1..BoardSide).filter { notes and (1 shl it) != 0 }.joinToString()
 
 private fun Key.adjacentCell(cell: Int): Int? = when (this) {
     Key.DirectionLeft -> (cell - 1).takeIf { cell % BoardSide > 0 }

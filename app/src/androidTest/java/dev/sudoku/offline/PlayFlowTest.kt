@@ -2,6 +2,7 @@ package dev.sudoku.offline
 
 import android.content.res.Configuration
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -17,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,15 +52,15 @@ class PlayFlowTest {
 
     @Test
     fun openedGameCanBeFinishedAndReopenedFromLocalStorage() {
+        requireDisposableDevice()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = LocalGameStore(context)
         val original = runBlocking { store.load() }
         val puzzle = SudokuPuzzles.newGame("puzzle-001")
         val solution = "451876932678293154923514786395741268216385479847962513162437895539128647784659321"
         val lastCell = puzzle.givens.indexOf(0)
-        val game = puzzle.copy(
-            values = solution.mapIndexed { cell, value -> if (cell == lastCell) 0 else value - '0' },
-        )
+        val game = puzzle.givens.indices.filter { it != lastCell && puzzle.givens[it] == 0 }
+            .fold(puzzle) { current, cell -> current.input(cell, solution[cell] - '0', noteMode = false) }
         val cellLabel = context.getString(
             R.string.cell_position,
             lastCell / 9 + 1,
@@ -93,5 +95,56 @@ class PlayFlowTest {
         } finally {
             runBlocking { store.save(original) }
         }
+    }
+
+    @Test
+    fun choosingDifficultyRespectsDiscardAndPersistsTheNewPuzzle() {
+        requireDisposableDevice()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = LocalGameStore(context)
+        val original = runBlocking { store.load() }
+        val puzzle = SudokuPuzzles.newGame()
+        val edited = puzzle.input(puzzle.givens.indexOf(0), 5, noteMode = false)
+        val newGame = context.getString(R.string.new_game)
+        val hard = context.getString(R.string.difficulty_hard)
+        val discard = context.getString(R.string.discard)
+        val cancel = context.getString(R.string.cancel)
+        val privacy = context.getString(R.string.privacy_title)
+        val privacyDetails = context.getString(R.string.privacy_details)
+
+        try {
+            runBlocking { store.save(edited) }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntil(5_000) {
+                    compose.onAllNodes(hasText(newGame) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText(privacy).performClick()
+                compose.onNodeWithText(privacyDetails).assertIsDisplayed()
+                compose.onNodeWithText(context.getString(R.string.close)).performClick()
+                compose.onNodeWithText(privacyDetails).assertIsNotDisplayed()
+
+                compose.onNodeWithText(newGame).performClick()
+                compose.onNodeWithText(hard).performClick()
+                compose.onNodeWithText(cancel).performClick()
+                assertEquals(edited, runBlocking { store.load() })
+
+                compose.onNodeWithText(newGame).performClick()
+                compose.onNodeWithText(hard).performClick()
+                compose.onNodeWithText(discard).performClick()
+                compose.waitUntil(5_000) { runBlocking { store.load().puzzleId.startsWith("hard-") } }
+            }
+            val stored = runBlocking { store.load() }
+            assertEquals(SudokuPuzzles.newGame(stored.puzzleId), stored)
+        } finally {
+            runBlocking { store.save(original) }
+        }
+    }
+
+    private fun requireDisposableDevice() {
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue(
+            "Set disposableDevice=true on an isolated test device before replacing app progress",
+            arguments.getString("disposableDevice") == "true",
+        )
     }
 }

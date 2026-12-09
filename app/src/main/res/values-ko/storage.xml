@@ -4,4 +4,5 @@
     <string name="storage_retry">다시 시도</string>
     <string name="storage_unreadable">저장된 진행 상황을 열 수 없습니다.</string>
     <string name="storage_reset">저장된 진행 상황을 지울까요?</string>
+    <string name="undo_history_recovered">퍼즐을 복원했습니다. 되돌리기 기록은 검증할 수 없어 지웠습니다.</string>
 </resources>

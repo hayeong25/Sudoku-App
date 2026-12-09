@@ -26,6 +26,7 @@ internal class SudokuViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(SudokuState())
     private val actions = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private val waitingEdits = ArrayDeque<suspend () -> Unit>()
     private var pendingSave: SudokuState? = null
 
     val state = mutableState.asStateFlow()
@@ -57,18 +58,28 @@ internal class SudokuViewModel(
 
     fun undo(session: Long = state.value.session) = change(session) { state, game -> state.copy(game = game.undo()) }
 
-    fun newGame(expected: SudokuGame, session: Long = state.value.session) = change(session) { state, game ->
-        if (game != expected) return@change state
-        val ids = SudokuPuzzles.ids
-        val nextId = ids[(ids.indexOf(game.puzzleId) + 1) % ids.size]
-        SudokuState(game = SudokuPuzzles.newGame(nextId), session = state.session + 1)
-    }
+    fun newGame(expected: SudokuGame, session: Long = state.value.session, nextPuzzleId: String? = null) =
+        change(session) { state, game ->
+            if (game != expected) return@change state
+            val ids = SudokuPuzzles.ids
+            val nextId = nextPuzzleId ?: ids[(ids.indexOf(game.puzzleId) + 1) % ids.size]
+            if (nextId !in ids) return@change state
+            SudokuState(game = SudokuPuzzles.newGame(nextId), session = state.session + 1)
+        }
 
     fun retry() {
         actions.trySend {
             if (mutableState.value.storageError) {
                 val pending = pendingSave
-                if (pending == null) loadGame() else saveGame(pending)
+                if (pending == null) {
+                    loadGame()
+                } else {
+                    saveGame(pending)
+                    while (pendingSave == null) {
+                        val edit = waitingEdits.removeFirstOrNull() ?: break
+                        edit()
+                    }
+                }
             }
         }
     }
@@ -89,13 +100,16 @@ internal class SudokuViewModel(
     }
 
     private fun change(session: Long, update: (SudokuState, SudokuGame) -> SudokuState) {
-        actions.trySend {
+        val edit: suspend () -> Unit = {
             val current = mutableState.value
             val game = current.game
             if (game != null && !current.storageError && current.session == session) {
                 val next = update(current, game)
                 if (next.game == game) mutableState.value = next else saveGame(next)
             }
+        }
+        actions.trySend {
+            if (pendingSave == null) edit() else waitingEdits.addLast(edit)
         }
     }
 

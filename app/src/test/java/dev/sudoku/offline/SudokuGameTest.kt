@@ -25,7 +25,7 @@ class SudokuGameTest {
 
     @Test
     fun bundledPuzzlesHaveDistinctStartsAndUniqueSolutions() {
-        assertTrue(SudokuPuzzles.ids.size >= 2)
+        assertEquals(303, SudokuPuzzles.ids.size)
         assertEquals(SudokuPuzzles.ids.size, SudokuPuzzles.ids.distinct().size)
         val starts = SudokuPuzzles.ids.map { SudokuPuzzles.newGame(it).givens }
         assertEquals(starts.size, starts.distinct().size)
@@ -39,6 +39,17 @@ class SudokuGameTest {
             assertEquals(List(81) { 0 }, game.notes)
             assertTrue(game.conflicts.isEmpty())
             assertEquals(id, 1, solutions(game.givens, limit = 2).size)
+        }
+    }
+
+    @Test
+    fun eachDifficultyCyclesThroughOneHundredDifferentPuzzles() {
+        for (difficulty in SudokuDifficulty.entries) {
+            val first = SudokuPuzzles.nextId(difficulty, "puzzle-001")
+            val played = generateSequence(first) { SudokuPuzzles.nextId(difficulty, it) }.take(100).toList()
+            assertEquals(100, played.distinct().size)
+            assertTrue(played.all { it.startsWith("${difficulty.idPrefix}-") && it in SudokuPuzzles.ids })
+            assertEquals(first, SudokuPuzzles.nextId(difficulty, played.last()))
         }
     }
 

@@ -212,6 +212,135 @@ class SudokuViewModelTest {
     }
 
     @Test
+    fun replaysQueuedEditsInOrderEvenIfTheRetryAndALaterSaveFail() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val initial = SudokuPuzzles.newGame()
+        val cells = initial.givens.indices.filter { initial.givens[it] == 0 }
+        val releaseFirstWrite = CompletableDeferred<Unit>()
+        val writes = mutableListOf<SudokuGame>()
+        var attempts = 0
+        val model = SudokuViewModel({ initial }, {
+            when (++attempts) {
+                1 -> {
+                    releaseFirstWrite.await()
+                    throw IOException("save failed")
+                }
+                2, 4 -> throw IOException("save still unavailable")
+                else -> writes.add(it)
+            }
+        })
+        try {
+            runCurrent()
+            model.select(cells[0])
+            model.digit(2)
+            runCurrent()
+            model.select(cells[1])
+            model.toggleNotes()
+            model.digit(5)
+            model.select(cells[2])
+            model.toggleNotes()
+            model.digit(3)
+            releaseFirstWrite.complete(Unit)
+            advanceUntilIdle()
+
+            assertTrue(model.state.value.storageError)
+            model.retry()
+            advanceUntilIdle()
+            assertTrue(model.state.value.storageError)
+            assertEquals(emptyList<SudokuGame>(), writes)
+
+            model.retry()
+            advanceUntilIdle()
+            val first = initial.input(cells[0], 2, false)
+            assertTrue(model.state.value.storageError)
+            assertEquals(listOf(first), writes)
+
+            model.retry()
+            advanceUntilIdle()
+            val second = first.input(cells[1], 5, true)
+            val third = second.input(cells[2], 3, false)
+            assertEquals(listOf(first, second, third), writes)
+            assertEquals(third, model.state.value.game)
+            assertEquals(cells[2], model.state.value.selectedCell)
+            assertFalse(model.state.value.noteMode)
+            assertFalse(model.state.value.storageError)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun aRetriedNewGameDiscardsOldScreenInputsAndAcceptsNewSessionInputs() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val initial = SudokuPuzzles.newGame()
+        val next = SudokuPuzzles.newGame(SudokuPuzzles.ids[1])
+        val blank = next.givens.indexOf(0)
+        val releaseFirstWrite = CompletableDeferred<Unit>()
+        val writes = mutableListOf<SudokuGame>()
+        var attempts = 0
+        val model = SudokuViewModel({ initial }, {
+            if (++attempts == 1) {
+                releaseFirstWrite.await()
+                throw IOException("save failed")
+            }
+            writes.add(it)
+        })
+        try {
+            runCurrent()
+            val oldSession = model.state.value.session
+            model.newGame(initial, oldSession)
+            runCurrent()
+            model.select(blank, oldSession)
+            model.toggleNotes(oldSession)
+            model.digit(8, oldSession)
+            releaseFirstWrite.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(model.state.value.storageError)
+
+            model.retry()
+            advanceUntilIdle()
+            val newSession = model.state.value.session
+            assertEquals(oldSession + 1, newSession)
+            assertEquals(listOf(next), writes)
+            assertEquals(next, model.state.value.game)
+            assertNull(model.state.value.selectedCell)
+            assertFalse(model.state.value.noteMode)
+
+            model.select(blank, newSession)
+            model.digit(8, newSession)
+            advanceUntilIdle()
+            assertEquals(next.input(blank, 8, false), model.state.value.game)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun newGameWithAPuzzleIdStartsThatPuzzleAndRejectsAnUnknownId() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val initial = SudokuPuzzles.newGame()
+        val expected = SudokuPuzzles.newGame(SudokuPuzzles.ids[2])
+        val writes = mutableListOf<SudokuGame>()
+        val model = SudokuViewModel({ initial }, { writes.add(it) })
+        try {
+            runCurrent()
+            val session = model.state.value.session
+            model.newGame(initial, session, "missing")
+            model.newGame(initial, session, expected.puzzleId)
+            advanceUntilIdle()
+
+            assertEquals(listOf(expected), writes)
+            assertEquals(expected, model.state.value.game)
+            assertEquals(session + 1, model.state.value.session)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun retriesReadFailureWithoutExposingANewGameOverSavedProgress() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
