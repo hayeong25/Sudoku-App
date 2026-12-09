@@ -7,7 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
@@ -348,6 +352,45 @@ class SudokuScreenTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
+    @SdkSuppress(minSdkVersion = 26)
+    @Test
+    fun conflictingDigitsHaveAVisibleMarkerIndependentOfHue() {
+        val initial = SudokuPuzzles.newGame()
+        val given = (0..8).first { initial.givens[it] != 0 }
+        val empty = (0..8).first { initial.givens[it] == 0 }
+        val game = initial.input(empty, initial.givens[given], false)
+        val ordinary = (0..8).first { game.values[it] != 0 && it !in game.conflicts }
+        compose.setContent {
+            SudokuScreen(
+                game = game,
+                selectedCell = null,
+                noteMode = false,
+                onSelect = {},
+                onDigit = {},
+                onNoteMode = {},
+                onErase = {},
+                onUndo = {},
+                onNewGame = {},
+            )
+        }
+
+        fun cellPixels(cell: Int): PixelMap = compose.onNodeWithContentDescription(cellDescription(game, cell))
+            .captureToImage().toPixelMap()
+
+        fun hasMarker(pixels: PixelMap): Boolean {
+            val row = (pixels.height * 0.84f).toInt()
+            val background = pixels[pixels.width / 8, row].luminance()
+            return (pixels.width * 2 / 5..pixels.width * 3 / 5).all { column ->
+                val mark = pixels[column, row].luminance()
+                (maxOf(mark, background) + 0.05f) / (minOf(mark, background) + 0.05f) >= 3f
+            }
+        }
+
+        assertTrue("Entered duplicate has no visible marker", hasMarker(cellPixels(empty)))
+        assertTrue("Fixed duplicate has no visible marker", hasMarker(cellPixels(given)))
+        assertTrue("A non-conflicting cell has a conflict marker", !hasMarker(cellPixels(ordinary)))
+    }
+
     @Test
     fun gridLinesContrastWithEveryCellBackgroundInBothPalettes() {
         for (dark in listOf(false, true)) {
@@ -515,10 +558,10 @@ class SudokuScreenTest {
     }
 
     private fun cellDescription(game: SudokuGame, cell: Int): String {
-        val description = if (game.givens[cell] == 0) {
-            context.getString(R.string.cell_empty)
-        } else {
-            context.getString(R.string.cell_given, game.givens[cell])
+        val description = when {
+            game.givens[cell] != 0 -> context.getString(R.string.cell_given, game.givens[cell])
+            game.values[cell] != 0 -> context.getString(R.string.cell_entered, game.values[cell])
+            else -> context.getString(R.string.cell_empty)
         }
         return context.getString(R.string.cell_position, cell / 9 + 1, cell % 9 + 1, description)
     }

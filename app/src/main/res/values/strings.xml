@@ -10,7 +10,7 @@
     <string name="discard_message">Your current puzzle progress will be lost.</string>
     <string name="discard_updated_message">Your progress changed. Starting a new puzzle will discard your latest progress.</string>
     <string name="puzzle_complete">Puzzle complete</string>
-    <string name="puzzle_has_conflicts">Check repeated numbers</string>
+    <string name="puzzle_has_conflicts">Underlined numbers repeat</string>
     <plurals name="cells_remaining">
         <item quantity="one">%d cell left</item>
         <item quantity="other">%d cells left</item>

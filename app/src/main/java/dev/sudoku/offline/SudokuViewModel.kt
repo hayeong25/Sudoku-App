@@ -48,7 +48,7 @@ internal class SudokuViewModel(
 
     fun digit(digit: Int, session: Long = state.value.session) = change(session) { state, game ->
         val cell = state.selectedCell
-        if (cell == null || game.isComplete) state else state.copy(game = game.input(cell, digit, state.noteMode))
+        if (cell == null) state else state.copy(game = game.input(cell, digit, state.noteMode))
     }
 
     fun toggleNotes(session: Long = state.value.session) = change(session) { state, _ ->
@@ -57,7 +57,7 @@ internal class SudokuViewModel(
 
     fun erase(session: Long = state.value.session) = change(session) { state, game ->
         val cell = state.selectedCell
-        if (cell == null || game.isComplete) state else state.copy(game = game.erase(cell))
+        if (cell == null) state else state.copy(game = game.erase(cell))
     }
 
     fun undo(session: Long = state.value.session) = change(session) { state, game -> state.copy(game = game.undo()) }

@@ -81,6 +81,7 @@ private fun decodeHistory(
         if (noteMask != 0 && (move.value != 0 || (noteMask xor move.notes).countOneBits() != 1)) return null
         values[move.cell] = move.value
         notes[move.cell] = move.notes
+        if (values.none { it == 0 } && game.copy(values = values.asList()).isComplete) return null
     }
     if (verifyLegacyStart && moves.size < SUDOKU_HISTORY_LIMIT &&
         values.indices.any { values[it] != game.givens[it] || notes[it] != 0 }

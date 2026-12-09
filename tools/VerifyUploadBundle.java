@@ -40,6 +40,15 @@ class VerifyUploadBundle {
         var names = new HashSet<String>();
         int checkedEntries = 0;
         try (var archive = new JarFile(bundle.toFile(), true)) {
+            var manifest = archive.getManifest();
+            if (manifest == null) throw new IOException("Signed bundle manifest is missing.");
+            for (var section : manifest.getEntries().entrySet()) {
+                boolean hasDigest = section.getValue().keySet().stream()
+                    .anyMatch(key -> key.toString().toUpperCase(Locale.ROOT).endsWith("-DIGEST"));
+                if (hasDigest && archive.getJarEntry(section.getKey()) == null) {
+                    throw new IOException("Signed bundle entry is missing: " + section.getKey());
+                }
+            }
             var entries = archive.entries();
             while (entries.hasMoreElements()) {
                 var entry = entries.nextElement();

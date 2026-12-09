@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -527,7 +528,19 @@ private fun SudokuBoard(
                         }
                         Box(
                             Modifier.weight(1f).fillMaxHeight()
-                                .background(background).then(selectionBorder)
+                                .background(background)
+                                .drawBehind {
+                                    if (conflict) {
+                                        val underlineY = size.height * 0.84f
+                                        drawLine(
+                                            color = foreground,
+                                            start = Offset(size.width * 0.3f, underlineY),
+                                            end = Offset(size.width * 0.7f, underlineY),
+                                            strokeWidth = minOf(2.dp.toPx(), size.height * 0.1f),
+                                        )
+                                    }
+                                }
+                                .then(selectionBorder)
                                 .focusRequester(cellFocus[cell])
                                 .focusProperties { canFocus = true }
                                 .onFocusChanged {

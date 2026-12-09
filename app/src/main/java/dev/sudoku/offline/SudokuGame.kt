@@ -54,7 +54,7 @@ data class SudokuGame(
         return withCell(move.cell, move.value, move.notes, history.dropLast(1))
     }
 
-    private fun canEdit(cell: Int): Boolean = cell in givens.indices && givens[cell] == 0
+    private fun canEdit(cell: Int): Boolean = cell in givens.indices && givens[cell] == 0 && !isComplete
 
     private fun edit(cell: Int, value: Int, noteMask: Int): SudokuGame {
         if (values[cell] == value && notes[cell] == noteMask) return this

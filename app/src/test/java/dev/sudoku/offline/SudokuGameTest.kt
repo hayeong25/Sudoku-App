@@ -128,6 +128,8 @@ class SudokuGameTest {
         val solved = wrong.input(lastCell, solution[lastCell], noteMode = false)
         assertTrue(solved.isComplete)
         assertEquals(solution, solved.values)
+        assertSame(solved, solved.input(lastCell, wrongDigit, noteMode = false))
+        assertSame(solved, solved.erase(lastCell))
         assertEquals(wrong, solved.undo())
         assertFalse(solved.undo().isComplete)
     }

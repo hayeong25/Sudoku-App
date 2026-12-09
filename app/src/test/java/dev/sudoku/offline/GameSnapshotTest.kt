@@ -104,6 +104,25 @@ class GameSnapshotTest {
     }
 
     @Test
+    fun anUndoHistoryCannotRecordAnEditMadeAfterTheBoardWasSolved() {
+        val initial = SudokuPuzzles.newGame()
+        val solution = "451876932678293154923514786395741268216385479847962513162437895539128647784659321"
+        val blanks = initial.givens.indices.filter { initial.givens[it] == 0 }
+        val solved = blanks.fold(initial) { board, cell -> board.input(cell, solution[cell] - '0', false) }
+        val cleared = blanks.first()
+        val impossible = solved.copy(
+            values = solved.values.toMutableList().apply { this[cleared] = 0 },
+            history = solved.history + SudokuMove(cleared, solved.values[cleared], 0),
+        )
+        val recovery = impossible.copy(history = emptyList(), historyWasDamaged = true)
+
+        assertEquals(solved, decodeGame(legacySnapshot(solved)))
+        assertEquals(solved, decodeGame(encodeGame(solved)))
+        assertEquals(recovery, decodeGame(legacySnapshot(impossible)))
+        assertEquals(recovery, decodeGame(encodeGame(impossible)))
+    }
+
+    @Test
     fun anUnverifiableShortLegacyHistoryCannotIntroduceANine() {
         val game = SudokuPuzzles.newGame()
         val blank = game.givens.indexOf(0)
