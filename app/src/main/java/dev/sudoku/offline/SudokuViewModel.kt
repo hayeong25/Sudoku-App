@@ -20,6 +20,7 @@ internal data class SudokuState(
     val unreadableSave: Boolean = false,
     val session: Long = 0,
     val puzzleReplacement: PuzzleReplacement? = null,
+    val replacingPuzzle: Boolean = false,
 )
 
 internal class SudokuViewModel(
@@ -143,6 +144,10 @@ internal class SudokuViewModel(
     }
 
     private suspend fun saveGame(next: SudokuState) {
+        val current = mutableState.value
+        if (current.session != next.session) {
+            mutableState.value = current.copy(puzzleReplacement = null, replacingPuzzle = true)
+        }
         try {
             save(checkNotNull(next.game))
             pendingSave = null

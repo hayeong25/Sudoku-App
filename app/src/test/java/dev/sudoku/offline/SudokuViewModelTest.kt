@@ -171,6 +171,47 @@ class SudokuViewModelTest {
     }
 
     @Test
+    fun submittingAConfirmedReplacementConsumesTheDialogBeforeItsWriteFinishes() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val original = SudokuPuzzles.newGame()
+        val edited = original.input(original.givens.indexOf(0), 3, false)
+        val nextPuzzle = SudokuPuzzles.newGame(SudokuPuzzles.ids[1])
+        val releaseWrite = CompletableDeferred<Unit>()
+        val writes = mutableListOf<SudokuGame>()
+        val model = SudokuViewModel({ edited }, {
+            releaseWrite.await()
+            writes.add(it)
+        })
+        try {
+            runCurrent()
+            val session = model.state.value.session
+            model.newGame(original, session, nextPuzzle.puzzleId)
+            runCurrent()
+            val request = requireNotNull(model.state.value.puzzleReplacement)
+            model.confirmPuzzleReplacement(request, session)
+            runCurrent()
+
+            assertNull(model.state.value.puzzleReplacement)
+            assertTrue(model.state.value.replacingPuzzle)
+            assertEquals(edited, model.state.value.game)
+            assertTrue(writes.isEmpty())
+
+            model.dismissPuzzleReplacement(request, session)
+            model.confirmPuzzleReplacement(request, session)
+            releaseWrite.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(nextPuzzle), writes)
+            assertEquals(nextPuzzle, model.state.value.game)
+            assertEquals(session + 1, model.state.value.session)
+            assertFalse(model.state.value.replacingPuzzle)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun queuedDigitAndEraseCannotChangeAJustCompletedGame() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val initial = SudokuPuzzles.newGame()

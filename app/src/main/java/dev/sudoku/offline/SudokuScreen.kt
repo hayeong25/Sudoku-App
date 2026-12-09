@@ -440,6 +440,7 @@ private fun SudokuBoard(
 ) {
     val colors = MaterialTheme.colorScheme
     val cellFocus = remember { List(BoardSide * BoardSide) { FocusRequester() } }
+    var focusedCell by remember { mutableStateOf<Int?>(null) }
     val complete = game.isComplete
     val configuration = LocalViewConfiguration.current
     val boardConfiguration = remember(configuration) {
@@ -529,7 +530,14 @@ private fun SudokuBoard(
                                 .background(background).then(selectionBorder)
                                 .focusRequester(cellFocus[cell])
                                 .focusProperties { canFocus = true }
-                                .onFocusChanged { if (it.isFocused) onSelect(cell) }
+                                .onFocusChanged {
+                                    if (it.isFocused) {
+                                        focusedCell = cell
+                                        onSelect(cell)
+                                    } else if (focusedCell == cell) {
+                                        focusedCell = null
+                                    }
+                                }
                                 .onPreviewKeyEvent { event ->
                                     if (event.type != KeyEventType.KeyDown ||
                                         event.isAltPressed || event.isCtrlPressed ||
@@ -556,7 +564,7 @@ private fun SudokuBoard(
                                     true
                                 }
                                 .clickable(role = Role.Button) {
-                                    if (!cellFocus[cell].requestFocus()) onSelect(cell)
+                                    if (focusedCell == cell || !cellFocus[cell].requestFocus()) onSelect(cell)
                                 }
                                 .semantics {
                                     contentDescription = description

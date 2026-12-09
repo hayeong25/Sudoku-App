@@ -212,6 +212,39 @@ class SudokuScreenTest {
     }
 
     @Test
+    fun tappingTheFocusedPositionAfterStartingNewPuzzleSelectsItAgain() {
+        val initial = SudokuPuzzles.newGame()
+        val next = SudokuPuzzles.newGame(SudokuPuzzles.nextId(SudokuDifficulty.EASY, initial.puzzleId))
+        val cell = initial.givens.indices.first { initial.givens[it] == 0 && next.givens[it] == 0 }
+        val game = mutableStateOf(initial)
+        val selection = mutableStateOf<Int?>(null)
+        compose.setContent {
+            SudokuScreen(
+                game = game.value,
+                selectedCell = selection.value,
+                noteMode = false,
+                onSelect = { selection.value = it },
+                onDigit = {},
+                onNoteMode = {},
+                onErase = {},
+                onUndo = {},
+                onNewGame = {},
+            )
+        }
+
+        val position = compose.onNodeWithContentDescription(cellDescription(initial, cell))
+        position.performTouchInput { click() }.assertIsFocused().assertIsSelected()
+
+        compose.runOnIdle {
+            game.value = next
+            selection.value = null
+        }
+        position.assertIsFocused().assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
+        position.performTouchInput { click() }.assertIsSelected()
+        compose.onNode(hasText("1") and hasClickAction()).assertIsEnabled()
+    }
+
+    @Test
     fun viewportAvoidsSeparatingAndOccludingWindowFeatures() {
         val content = IntRect(14, 24, 706, 820)
         assertEquals(IntRect(14, 24, 350, 820), sudokuPane(content, IntRect(350, 0, 370, 844)))

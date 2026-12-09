@@ -90,6 +90,20 @@ class GameSnapshotTest {
     }
 
     @Test
+    fun damagedLegacyUndoFieldSeparatorDoesNotBlockValidBoardAndNotes() {
+        val original = SudokuPuzzles.newGame()
+        val cells = original.givens.indices.filter { original.givens[it] == 0 }
+        val edited = original.input(cells[0], 6, false).input(cells[1], 3, true)
+        val historyWithUnexpectedSeparator = legacySnapshot(edited) + "|:"
+
+        val recovered = requireNotNull(decodeGame(historyWithUnexpectedSeparator))
+
+        assertEquals(edited.copy(history = emptyList(), historyWasDamaged = true), recovered)
+        assertEquals(recovered, recovered.undo())
+        assertEquals(recovered.copy(historyWasDamaged = false), decodeGame(encodeGame(recovered)))
+    }
+
+    @Test
     fun anUnverifiableShortLegacyHistoryCannotIntroduceANine() {
         val game = SudokuPuzzles.newGame()
         val blank = game.givens.indexOf(0)

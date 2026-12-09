@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
             val colors = sudokuColors(isSystemInDarkTheme())
             MaterialTheme(colorScheme = colors) {
                 Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
-                    if (state.storageError || game == null) {
+                    if (state.storageError || game == null || state.replacingPuzzle) {
                         SudokuViewport(hinge, Modifier.padding(24.dp)) {
                             Column(
                                 modifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                                     text = stringResource(when {
                                         state.unreadableSave -> R.string.storage_unreadable
                                         state.storageError -> R.string.storage_error
+                                        state.replacingPuzzle -> R.string.starting_new_puzzle
                                         else -> R.string.loading
                                     }),
                                     textAlign = TextAlign.Center,
@@ -130,7 +131,7 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
-                if (game != null && !state.storageError) {
+                if (game != null && !state.storageError && !state.replacingPuzzle) {
                     if (chooseDifficulty) {
                         DifficultyDialog(hinge, onDismiss = { chooseDifficulty = false }) { difficulty ->
                             chooseDifficulty = false

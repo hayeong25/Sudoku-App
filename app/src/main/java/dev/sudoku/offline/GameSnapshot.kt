@@ -17,8 +17,8 @@ internal fun decodeGame(snapshot: String): SudokuGame? {
     val sizeLimit = 4096
     val oversized = snapshot.length > sizeLimit
     if (oversized && !snapshot.startsWith("2|")) return null
-    val parts = snapshot.take(sizeLimit).split('|', limit = 7)
-    val legacy = parts[0] == "1"
+    val legacy = snapshot.startsWith("1|")
+    val parts = snapshot.take(sizeLimit).split('|', limit = if (legacy) 5 else 7)
     when (parts[0]) {
         "1" -> if (parts.size != 5) return null
         "2" -> if (parts.size < 5) return null
