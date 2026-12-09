@@ -12,7 +12,8 @@
 ### Purchase and use
 
 The app is an offline puzzle game available for a one-time purchase on Google Play.
-Your checkout identifies the seller and shows the total price and currency before you pay.
+Google Play shows the total price and currency before you pay.
+The seller for your purchase is identified in the Google Play purchase information and terms that apply in your region.
 Google Play handles the payment and makes the app available for download on compatible devices after purchase.
 You may install and use the app for personal play under your Google Play purchase entitlement and the applicable Google Play terms.
 Your puzzle progress is stored on your device, and clearing app storage or uninstalling the app removes that progress.
@@ -37,7 +38,8 @@ Mandatory consumer rights, including rights to remedies for faulty digital conte
 ### 구매 및 사용
 
 이 앱은 Google Play에서 일회 결제로 구매하는 오프라인 퍼즐 게임입니다.
-결제 전에 판매자, 최종 결제 금액, 통화를 확인할 수 있습니다.
+Google Play에서 결제 전에 최종 결제 금액과 통화를 확인할 수 있습니다.
+구매의 판매자는 해당 지역에 적용되는 Google Play 구매 안내와 약관에 표시됩니다.
 Google Play가 결제를 처리하며 구매가 완료되면 호환 기기에 앱을 내려받을 수 있습니다.
 사용자는 Google Play 구매 권한과 적용되는 Google Play 약관에 따라 개인 플레이 목적으로 앱을 설치하고 사용할 수 있습니다.
 퍼즐 진행 기록은 기기에 저장되며, 기기의 앱 저장공간을 지우거나 앱을 삭제하면 해당 기록이 제거됩니다.

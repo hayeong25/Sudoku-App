@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
@@ -59,7 +61,7 @@ internal fun SudokuAlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
             title = title,
-            text = text,
+            text = if (text == null) null else ({ ScrollableDialogBody(text) }),
             dismissButton = dismissButton,
         )
         return
@@ -119,7 +121,9 @@ internal fun SudokuAlertDialog(
                                 if (text != null) {
                                     Box(Modifier.weight(1f, fill = false)) {
                                         CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.textContentColor) {
-                                            ProvideTextStyle(MaterialTheme.typography.bodyMedium, text)
+                                            ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                                                ScrollableDialogBody(text)
+                                            }
                                         }
                                     }
                                 }
@@ -138,6 +142,11 @@ internal fun SudokuAlertDialog(
             }
         }
     }
+}
+
+@Composable
+private fun ScrollableDialogBody(content: @Composable () -> Unit) {
+    Column(Modifier.verticalScroll(rememberScrollState())) { content() }
 }
 
 private fun View.windowOrigin(): IntOffset {

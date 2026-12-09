@@ -98,6 +98,23 @@ class PlayFlowTest {
     }
 
     @Test
+    fun openSourceNoticesAreAvailableFromPrivacy() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val privacy = context.getString(R.string.privacy_title)
+        val licenses = context.getString(R.string.open_source_licenses)
+        val close = context.getString(R.string.close)
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithText(privacy).performClick()
+            compose.onNodeWithText(licenses).performClick()
+            compose.onNodeWithText(licenses).assertIsDisplayed()
+            compose.onNodeWithText("Protocol Buffers", substring = true).assertIsDisplayed()
+            compose.onNodeWithText(close).performClick()
+            compose.onNodeWithText(context.getString(R.string.privacy_details)).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun choosingDifficultyRespectsDiscardAndPersistsTheNewPuzzle() {
         requireDisposableDevice()
         val context = InstrumentationRegistry.getInstrumentation().targetContext

@@ -21,10 +21,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -140,20 +142,35 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    pendingPuzzleId?.let { nextPuzzleId ->
+                    val replacement = state.puzzleReplacement
+                    val nextPuzzleId = replacement?.puzzleId ?: pendingPuzzleId
+                    if (nextPuzzleId != null) {
+                        val dismissReplacement = {
+                            pendingPuzzleId = null
+                            if (replacement != null) model.dismissPuzzleReplacement(replacement, session)
+                        }
                         SudokuAlertDialog(
                             separatingHinge = hinge,
-                            onDismissRequest = { pendingPuzzleId = null },
+                            onDismissRequest = dismissReplacement,
                             title = { Text(stringResource(R.string.discard_progress)) },
-                            text = { Text(stringResource(R.string.discard_message)) },
+                            text = {
+                                Text(stringResource(
+                                    if (replacement == null) R.string.discard_message
+                                    else R.string.discard_updated_message,
+                                ))
+                            },
                             confirmButton = {
                                 Button(onClick = {
                                     pendingPuzzleId = null
-                                    model.newGame(game, session, nextPuzzleId)
+                                    if (replacement == null) {
+                                        model.newGame(game, session, nextPuzzleId)
+                                    } else {
+                                        model.confirmPuzzleReplacement(replacement, session)
+                                    }
                                 }) { Text(stringResource(R.string.discard)) }
                             },
                             dismissButton = {
-                                TextButton(onClick = { pendingPuzzleId = null }) {
+                                TextButton(onClick = dismissReplacement) {
                                     Text(stringResource(R.string.cancel))
                                 }
                             },
@@ -161,23 +178,44 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (showPrivacy) {
-                    SudokuAlertDialog(
-                        separatingHinge = hinge,
-                        onDismissRequest = { showPrivacy = false },
-                        title = { Text(stringResource(R.string.privacy_title)) },
-                        text = {
-                            Text(
-                                text = stringResource(R.string.privacy_details),
-                                modifier = Modifier.verticalScroll(rememberScrollState()),
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { showPrivacy = false }) { Text(stringResource(R.string.close)) }
-                        },
-                    )
+                    PrivacyDialog(hinge, onDismiss = { showPrivacy = false })
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PrivacyDialog(hinge: IntRect?, onDismiss: () -> Unit) {
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
+    if (showLicenses) {
+        val context = LocalContext.current
+        val notices = remember(context) {
+            context.assets.open("third-party-licenses.txt").bufferedReader().use { it.readText() }
+        }
+        val closeNotices = { showLicenses = false }
+        SudokuAlertDialog(
+            separatingHinge = hinge,
+            onDismissRequest = closeNotices,
+            title = { Text(stringResource(R.string.open_source_licenses)) },
+            text = { Text(notices) },
+            confirmButton = {
+                TextButton(onClick = closeNotices) { Text(stringResource(R.string.close)) }
+            },
+        )
+    } else {
+        SudokuAlertDialog(
+            separatingHinge = hinge,
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.privacy_title)) },
+            text = { Text(stringResource(R.string.privacy_details)) },
+            confirmButton = {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLicenses = true }) { Text(stringResource(R.string.open_source_licenses)) }
+            },
+        )
     }
 }
 
@@ -192,7 +230,7 @@ private fun DifficultyDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.choose_difficulty)) },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 for (difficulty in SudokuDifficulty.entries) {
                     val label = when (difficulty) {
                         SudokuDifficulty.EASY -> R.string.difficulty_easy

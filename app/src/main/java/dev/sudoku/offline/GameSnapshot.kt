@@ -14,8 +14,10 @@ internal fun encodeGame(game: SudokuGame): String {
 }
 
 internal fun decodeGame(snapshot: String): SudokuGame? {
-    if (snapshot.length > 4096) return null
-    val parts = snapshot.split('|', limit = 7)
+    val sizeLimit = 4096
+    val oversized = snapshot.length > sizeLimit
+    if (oversized && !snapshot.startsWith("2|")) return null
+    val parts = snapshot.take(sizeLimit).split('|', limit = 7)
     val legacy = parts[0] == "1"
     when (parts[0]) {
         "1" -> if (parts.size != 5) return null
@@ -41,10 +43,12 @@ internal fun decodeGame(snapshot: String): SudokuGame? {
     val restored = game.copy(values = values, notes = notes)
     val history = if (legacy) {
         decodeHistory(parts[4], restored, verifyLegacyStart = true)
-    } else {
+    } else if (!oversized) {
         val data = parts.getOrNull(6)
         data?.takeIf { checksum("$board|$it") == parts[5] }
             ?.let { decodeHistory(it, restored) }
+    } else {
+        null
     }
     return restored.copy(history = history.orEmpty(), historyWasDamaged = history == null)
 }

@@ -27,13 +27,13 @@ internal class LocalGameStore(private val dataStore: DataStore<Preferences>) {
     private val snapshotKey = stringPreferencesKey("snapshot")
 
     suspend fun load(): SudokuGame {
-        val snapshot = try {
-            dataStore.data.first().asMap()[snapshotKey]
+        val stored = try {
+            dataStore.data.first().asMap()
         } catch (cause: CorruptionException) {
             throw UnreadableSaveException(cause)
         }
-        return when (snapshot) {
-            null -> SudokuPuzzles.newGame()
+        if (stored.isEmpty()) return SudokuPuzzles.newGame()
+        return when (val snapshot = stored[snapshotKey]) {
             is String -> decodeGame(snapshot) ?: throw UnreadableSaveException()
             else -> throw UnreadableSaveException()
         }
@@ -46,7 +46,10 @@ internal class LocalGameStore(private val dataStore: DataStore<Preferences>) {
     suspend fun reset(game: SudokuGame) {
         permitCorruptionReset.set(true)
         try {
-            save(game)
+            dataStore.edit {
+                it.clear()
+                it[snapshotKey] = encodeGame(game)
+            }
         } finally {
             permitCorruptionReset.set(false)
         }

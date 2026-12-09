@@ -63,6 +63,23 @@ class GameSnapshotTest {
     }
 
     @Test
+    fun preservesVerifiedV2ProgressWhenOnlyUndoExceedsTheSizeLimit() {
+        val game = SudokuPuzzles.newGame()
+        val cells = game.givens.indices.filter { game.givens[it] == 0 }
+        val edited = game.input(cells[0], 4, false).input(cells[1], 6, true)
+        val damagedTail = ",0:0:0".repeat(1000)
+        val oversizedHistory = encodeGame(edited) + damagedTail
+        val oversizedWithChangedBoard = oversizedHistory.replaceFirst(
+            edited.values.joinToString(""),
+            game.givens.joinToString(""),
+        )
+
+        assertEquals(edited.copy(history = emptyList(), historyWasDamaged = true), decodeGame(oversizedHistory))
+        assertNull(decodeGame(oversizedWithChangedBoard))
+        assertNull(decodeGame(legacySnapshot(edited) + damagedTail))
+    }
+
+    @Test
     fun dropsAnImpossibleLegacyNoteTransitionWithoutChangingTheBoard() {
         val game = SudokuPuzzles.newGame()
         val blank = game.givens.indexOf(0)

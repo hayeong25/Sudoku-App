@@ -7,6 +7,7 @@
     <string name="discard">Start new puzzle</string>
     <string name="discard_progress">Start a new puzzle?</string>
     <string name="discard_message">Your current puzzle progress will be lost.</string>
+    <string name="discard_updated_message">Your progress changed. Starting a new puzzle will discard your latest progress.</string>
     <string name="puzzle_complete">Puzzle complete</string>
     <string name="puzzle_has_conflicts">Check repeated numbers</string>
     <plurals name="cells_remaining">

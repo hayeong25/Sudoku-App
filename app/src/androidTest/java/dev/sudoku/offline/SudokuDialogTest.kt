@@ -2,11 +2,11 @@ package dev.sudoku.offline
 
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,10 +17,12 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.IntRect
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.math.roundToInt
@@ -74,7 +76,25 @@ class SudokuDialogTest {
         }
     }
 
-    private fun showFoldedDialog(vertical: Boolean): DialogFixture {
+    @Test
+    fun foldedDialogKeepsTheEndOfLongWarningsReachable() {
+        showFoldedDialog(vertical = false) {
+            Column {
+                repeat(60) { Text("Warning line ${it + 1}") }
+                Text("Starting over removes saved progress.")
+            }
+        }
+
+        val warningEnd = compose.onNodeWithText("Starting over removes saved progress.")
+        warningEnd.assertIsNotDisplayed()
+        warningEnd.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Continue").assertIsDisplayed()
+    }
+
+    private fun showFoldedDialog(
+        vertical: Boolean,
+        body: @Composable () -> Unit = { Text("Help for this puzzle") },
+    ): DialogFixture {
         val fixture = DialogFixture()
         compose.setContent {
             Box(Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
@@ -107,7 +127,7 @@ class SudokuDialogTest {
                                 fixture.titleScreen = it.positionOnScreen()
                             })
                         },
-                        text = { Text("Help for this puzzle", Modifier.verticalScroll(rememberScrollState())) },
+                        text = body,
                         dismissButton = {
                             TextButton(onClick = { fixture.open = false }) { Text("Cancel") }
                         },

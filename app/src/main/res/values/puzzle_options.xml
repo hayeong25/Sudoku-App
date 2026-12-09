@@ -7,4 +7,5 @@
     <string name="privacy_title">Privacy policy</string>
     <string name="privacy_details">This app works offline without an account, ads, or analytics. It does not collect or send personal data. Your puzzle progress, notes, and undo history are stored on this device. You can remove them by clearing the app’s storage in Settings or uninstalling it. Google Play handles purchases separately.</string>
     <string name="close">Close</string>
+    <string name="open_source_licenses">Open source licenses</string>
 </resources>

@@ -93,7 +93,7 @@ class SudokuViewModelTest {
     }
 
     @Test
-    fun aNewGameActionCannotDiscardAnEditThatItsScreenHasNotShown() = runTest {
+    fun newPuzzleRequiresFreshConfirmationAfterUnshownEdits() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val original = SudokuPuzzles.newGame()
         val blank = original.givens.indexOf(0)
@@ -108,13 +108,62 @@ class SudokuViewModelTest {
             model.select(blank)
             model.digit(3)
             runCurrent()
-            model.newGame(original)
+            val session = model.state.value.session
+            val nextPuzzle = SudokuPuzzles.newGame(SudokuPuzzles.ids[1])
+            model.newGame(original, session, nextPuzzle.puzzleId)
             releaseWrite.complete(Unit)
             advanceUntilIdle()
 
             val edited = original.input(blank, 3, false)
             assertEquals(listOf(edited), writes)
             assertEquals(edited, model.state.value.game)
+            val firstRequest = requireNotNull(model.state.value.puzzleReplacement)
+            assertEquals(nextPuzzle.puzzleId, firstRequest.puzzleId)
+
+            model.digit(5, session)
+            model.confirmPuzzleReplacement(firstRequest, session)
+            advanceUntilIdle()
+
+            val editedAgain = edited.input(blank, 5, false)
+            assertEquals(listOf(edited, editedAgain), writes)
+            val latestRequest = requireNotNull(model.state.value.puzzleReplacement)
+            assertTrue(firstRequest !== latestRequest)
+            model.confirmPuzzleReplacement(firstRequest, session)
+            model.confirmPuzzleReplacement(latestRequest, session)
+            advanceUntilIdle()
+
+            assertEquals(listOf(edited, editedAgain, nextPuzzle), writes)
+            assertEquals(nextPuzzle, model.state.value.game)
+            assertEquals(session + 1, model.state.value.session)
+            assertNull(model.state.value.puzzleReplacement)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun staleConfirmationCannotApplyADismissedPuzzleReplacement() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val original = SudokuPuzzles.newGame()
+        val edited = original.input(original.givens.indexOf(0), 3, false)
+        val model = SudokuViewModel({ edited }, { error("Dismissed replacement must not save") })
+        try {
+            runCurrent()
+            val session = model.state.value.session
+            val nextPuzzleId = SudokuPuzzles.ids[1]
+            model.newGame(original, session, nextPuzzleId)
+            runCurrent()
+            val firstRequest = requireNotNull(model.state.value.puzzleReplacement)
+            model.dismissPuzzleReplacement(firstRequest, session)
+            model.newGame(original, session, nextPuzzleId)
+            model.confirmPuzzleReplacement(firstRequest, session)
+            advanceUntilIdle()
+
+            val nextRequest = requireNotNull(model.state.value.puzzleReplacement)
+            assertTrue(firstRequest !== nextRequest)
+            assertEquals(edited, model.state.value.game)
+            assertEquals(session, model.state.value.session)
         } finally {
             model.viewModelScope.cancel()
             Dispatchers.resetMain()

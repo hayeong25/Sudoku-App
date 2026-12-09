@@ -10,6 +10,8 @@ import kotlinx.coroutines.launch
 
 internal class UnreadableSaveException(cause: Throwable? = null) : IOException(cause)
 
+internal class PuzzleReplacement(val puzzleId: String, val expected: SudokuGame)
+
 internal data class SudokuState(
     val game: SudokuGame? = null,
     val selectedCell: Int? = null,
@@ -17,6 +19,7 @@ internal data class SudokuState(
     val storageError: Boolean = false,
     val unreadableSave: Boolean = false,
     val session: Long = 0,
+    val puzzleReplacement: PuzzleReplacement? = null,
 )
 
 internal class SudokuViewModel(
@@ -60,11 +63,27 @@ internal class SudokuViewModel(
 
     fun newGame(expected: SudokuGame, session: Long = state.value.session, nextPuzzleId: String? = null) =
         change(session) { state, game ->
-            if (game != expected) return@change state
             val ids = SudokuPuzzles.ids
             val nextId = nextPuzzleId ?: ids[(ids.indexOf(game.puzzleId) + 1) % ids.size]
             if (nextId !in ids) return@change state
-            SudokuState(game = SudokuPuzzles.newGame(nextId), session = state.session + 1)
+            replacePuzzle(state, game, PuzzleReplacement(nextId, expected))
+        }
+
+    fun confirmPuzzleReplacement(replacement: PuzzleReplacement, session: Long) =
+        change(session) { state, game ->
+            if (state.puzzleReplacement === replacement) replacePuzzle(state, game, replacement) else state
+        }
+
+    fun dismissPuzzleReplacement(replacement: PuzzleReplacement, session: Long) =
+        change(session) { state, _ ->
+            if (state.puzzleReplacement === replacement) state.copy(puzzleReplacement = null) else state
+        }
+
+    private fun replacePuzzle(state: SudokuState, game: SudokuGame, request: PuzzleReplacement): SudokuState =
+        if (game == request.expected) {
+            SudokuState(game = SudokuPuzzles.newGame(request.puzzleId), session = state.session + 1)
+        } else {
+            state.copy(puzzleReplacement = PuzzleReplacement(request.puzzleId, game))
         }
 
     fun retry() {
