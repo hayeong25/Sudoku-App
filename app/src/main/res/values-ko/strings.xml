@@ -3,7 +3,7 @@
     <string name="app_name">스도쿠</string>
     <string name="loading">퍼즐 불러오는 중…</string>
     <string name="starting_new_puzzle">새 퍼즐 시작 중…</string>
-    <string name="new_game">새 퍼즐</string>
+    <string name="new_game">난이도</string>
     <string name="cancel">취소</string>
     <string name="discard">새 퍼즐 시작</string>
     <string name="discard_progress">새 퍼즐을 시작할까요?</string>

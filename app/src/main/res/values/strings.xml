@@ -3,7 +3,7 @@
     <string name="app_name">Sudoku</string>
     <string name="loading">Loading your puzzle…</string>
     <string name="starting_new_puzzle">Starting your new puzzle…</string>
-    <string name="new_game">New puzzle</string>
+    <string name="new_game">Difficulty</string>
     <string name="cancel">Cancel</string>
     <string name="discard">Start new puzzle</string>
     <string name="discard_progress">Start a new puzzle?</string>
