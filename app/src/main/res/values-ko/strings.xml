@@ -11,9 +11,6 @@
     <string name="discard_updated_message">퍼즐 진행 상황이 바뀌었습니다. 새 퍼즐을 시작하면 최신 진행 상황이 사라집니다.</string>
     <string name="puzzle_complete">퍼즐 완료</string>
     <string name="puzzle_has_conflicts">밑줄 친 숫자가 중복됩니다</string>
-    <plurals name="cells_remaining">
-        <item quantity="other">빈칸 %d개</item>
-    </plurals>
     <string name="notes">메모</string>
     <string name="erase">지우기</string>
     <string name="undo">되돌리기</string>

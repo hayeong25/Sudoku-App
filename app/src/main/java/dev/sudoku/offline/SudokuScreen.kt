@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,13 +77,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -211,7 +208,6 @@ fun SudokuScreen(
 ) {
     var confirmNewGame by rememberSaveable { mutableStateOf(false) }
     val conflicts = game.conflicts
-    val remaining = game.values.count { it == 0 }
     val colors = sudokuColors(isSystemInDarkTheme())
     val selected = selectedCell?.takeIf { it in game.values.indices }
     val selectedNotes = selected?.let { game.notes[it] } ?: 0
@@ -235,14 +231,14 @@ fun SudokuScreen(
             ) {
                 val wide = maxWidth >= 560.dp
                 val contentWidth = minOf(maxWidth, if (wide) 812.dp else 464.dp)
-                val stackHeader = contentWidth < 220.dp ||
-                    (contentWidth < 280.dp && LocalDensity.current.fontScale > 1.3f)
+                val headerRowWidth = 220.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val stackHeader = onShowPrivacy != null && contentWidth < headerRowWidth
                 val keypadColumns = if (wide || contentWidth < 264.dp) 3 else 5
                 val keypadRows = (BoardSide + keypadColumns - 1) / keypadColumns
-                val headerHeight = (if (stackHeader) 176.dp else 64.dp) +
-                    (if (selectedNotes != 0) 24.dp else 0.dp) +
-                    (if (game.historyWasDamaged) 28.dp else 0.dp) +
-                    (if (onShowPrivacy != null) minimumControlHeight else 0.dp)
+                val headerHeight = (if (stackHeader) 104.dp else minimumControlHeight) +
+                    (if (game.isComplete || conflicts.isNotEmpty()) 28.dp else 0.dp) +
+                    (if (selectedNotes != 0) 28.dp else 0.dp) +
+                    (if (game.historyWasDamaged) 28.dp else 0.dp)
                 val boardWidth = if (wide) {
                     minOf(contentWidth - 238.dp, 464.dp, maxOf(204.dp, maxHeight - headerHeight - 28.dp))
                 } else {
@@ -256,7 +252,6 @@ fun SudokuScreen(
                     verticalArrangement = Arrangement.spacedBy(screenGap),
                 ) {
                     PuzzleHeader(
-                        remaining = remaining,
                         complete = game.isComplete,
                         hasConflicts = conflicts.isNotEmpty(),
                         selectedNotes = selectedNotes,
@@ -307,7 +302,6 @@ fun SudokuScreen(
 
 @Composable
 private fun PuzzleHeader(
-    remaining: Int,
     complete: Boolean,
     hasConflicts: Boolean,
     selectedNotes: Int,
@@ -319,75 +313,68 @@ private fun PuzzleHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     val status = when {
-        complete -> stringResource(R.string.puzzle_complete)
-        hasConflicts -> stringResource(R.string.puzzle_has_conflicts)
-        else -> pluralStringResource(R.plurals.cells_remaining, remaining, remaining)
+        complete -> R.string.puzzle_complete
+        hasConflicts -> R.string.puzzle_has_conflicts
+        else -> null
     }
-    val title: @Composable (Modifier) -> Unit = { titleModifier ->
-        Column(titleModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val difficultyAction: @Composable () -> Unit = {
+        OutlinedButton(
+            onClick = onNewGame,
+            modifier = Modifier.heightIn(min = minimumControlHeight),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text(stringResource(R.string.new_game), textAlign = TextAlign.Center)
+        }
+    }
+    val privacyAction: @Composable () -> Unit = {
+        if (onShowPrivacy != null) {
+            TextButton(
+                onClick = onShowPrivacy,
+                modifier = Modifier.heightIn(min = minimumControlHeight),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(stringResource(R.string.privacy_title), textAlign = TextAlign.Center)
+            }
+        }
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (stacked) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                difficultyAction()
+                privacyAction()
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                difficultyAction()
+                privacyAction()
+            }
+        }
+        if (status != null) {
             Text(
-                stringResource(R.string.app_name),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                status,
+                stringResource(status),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = if (hasConflicts) colors.error else colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            if (selectedNotes != 0) {
-                Text(
-                    stringResource(R.string.cell_notes, formatNotes(selectedNotes)),
-                    color = colors.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            if (historyWasDamaged) {
-                Text(
-                    stringResource(R.string.undo_history_recovered),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
         }
-    }
-    val action: @Composable () -> Unit = {
-        val buttonWidth = if (stacked) Modifier else Modifier.widthIn(max = 148.dp)
-        Column(horizontalAlignment = if (stacked) Alignment.Start else Alignment.End) {
-            OutlinedButton(
-                onClick = onNewGame,
-                modifier = buttonWidth.heightIn(min = minimumControlHeight),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Text(stringResource(R.string.new_game), textAlign = TextAlign.Center)
-            }
-            if (onShowPrivacy != null) {
-                TextButton(
-                    onClick = onShowPrivacy,
-                    modifier = buttonWidth.heightIn(min = minimumControlHeight),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    Text(stringResource(R.string.privacy_title), textAlign = TextAlign.Center)
-                }
-            }
+        if (selectedNotes != 0) {
+            Text(
+                stringResource(R.string.cell_notes, formatNotes(selectedNotes)),
+                color = colors.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
-    }
-    if (stacked) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            title(Modifier)
-            action()
-        }
-    } else {
-        Row(
-            modifier,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            title(Modifier.weight(1f))
-            action()
+        if (historyWasDamaged) {
+            Text(
+                stringResource(R.string.undo_history_recovered),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }

@@ -11,10 +11,6 @@
     <string name="discard_updated_message">Your progress changed. Starting a new puzzle will discard your latest progress.</string>
     <string name="puzzle_complete">Puzzle complete</string>
     <string name="puzzle_has_conflicts">Underlined numbers repeat</string>
-    <plurals name="cells_remaining">
-        <item quantity="one">%d cell left</item>
-        <item quantity="other">%d cells left</item>
-    </plurals>
     <string name="notes">Notes</string>
     <string name="erase">Erase</string>
     <string name="undo">Undo</string>

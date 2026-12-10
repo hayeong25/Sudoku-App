@@ -515,16 +515,21 @@ class SudokuScreenTest {
                         onErase = {},
                         onUndo = {},
                         onNewGame = {},
+                        onShowPrivacy = {},
                     )
                 }
             }
         }
 
-        val title = compose.onNodeWithText(context.getString(R.string.app_name))
-            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText(context.getString(R.string.app_name)).assertDoesNotExist()
+        val remaining = game.values.count { it == 0 }
+        compose.onNodeWithText("$remaining cells left").assertDoesNotExist()
+        compose.onNodeWithText("빈칸 ${remaining}개").assertDoesNotExist()
         val button = compose.onNodeWithText(context.getString(R.string.new_game))
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(button.top >= title.bottom)
+        val privacy = compose.onNodeWithText(context.getString(R.string.privacy_title))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(privacy.top >= button.bottom)
     }
 
     @Test
