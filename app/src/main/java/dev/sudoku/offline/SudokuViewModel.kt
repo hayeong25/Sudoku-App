@@ -21,7 +21,11 @@ internal data class SudokuState(
     val session: Long = 0,
     val puzzleReplacement: PuzzleReplacement? = null,
     val replacingPuzzle: Boolean = false,
-)
+    val showingGame: Boolean = false,
+) {
+    val canContinue: Boolean
+        get() = game != null && game.hasProgress && !game.isComplete
+}
 
 internal class SudokuViewModel(
     private val load: suspend () -> SudokuGame,
@@ -40,6 +44,14 @@ internal class SudokuViewModel(
             loadGame()
             for (action in actions) action()
         }
+    }
+
+    fun continueGame(session: Long) = change(session) { state, _ ->
+        if (state.canContinue) state.copy(showingGame = true) else state
+    }
+
+    fun showEntry(session: Long) = change(session) { state, _ ->
+        state.copy(showingGame = false)
     }
 
     fun select(cell: Int, session: Long = state.value.session) = change(session) { state, game ->
@@ -82,7 +94,11 @@ internal class SudokuViewModel(
 
     private fun replacePuzzle(state: SudokuState, game: SudokuGame, request: PuzzleReplacement): SudokuState =
         if (game == request.expected) {
-            SudokuState(game = SudokuPuzzles.newGame(request.puzzleId), session = state.session + 1)
+            SudokuState(
+                game = SudokuPuzzles.newGame(request.puzzleId),
+                session = state.session + 1,
+                showingGame = true,
+            )
         } else {
             state.copy(puzzleReplacement = PuzzleReplacement(request.puzzleId, game))
         }

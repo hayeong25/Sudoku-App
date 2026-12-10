@@ -51,7 +51,7 @@ class PlayFlowTest {
     }
 
     @Test
-    fun openedGameCanBeFinishedAndReopenedFromLocalStorage() {
+    fun unfinishedGameCanBeContinuedAndCompletedGameOffersNewDifficulties() {
         requireDisposableDevice()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = LocalGameStore(context)
@@ -68,10 +68,14 @@ class PlayFlowTest {
             context.getString(R.string.cell_empty),
         )
         val completion = context.getString(R.string.puzzle_complete)
+        val easy = context.getString(R.string.difficulty_easy)
 
         try {
             runBlocking { store.save(game) }
             ActivityScenario.launch(MainActivity::class.java).use {
+                waitForAction(easy)
+                compose.onNodeWithContentDescription(cellLabel).assertDoesNotExist()
+                compose.onNodeWithText("Continue").performClick()
                 compose.waitUntil(5_000) {
                     compose.onAllNodes(hasContentDescription(cellLabel))
                         .fetchSemanticsNodes().isNotEmpty()
@@ -87,10 +91,9 @@ class PlayFlowTest {
             }
             assertTrue(runBlocking { store.load().isComplete })
             ActivityScenario.launch(MainActivity::class.java).use {
-                compose.waitUntil(5_000) {
-                    compose.onAllNodes(hasText(completion)).fetchSemanticsNodes().isNotEmpty()
-                }
-                compose.onNodeWithText(completion).assertIsDisplayed()
+                waitForAction(easy)
+                compose.onNodeWithText("Continue").assertDoesNotExist()
+                compose.onNodeWithText(completion).assertDoesNotExist()
             }
         } finally {
             runBlocking { store.save(original) }
@@ -105,6 +108,7 @@ class PlayFlowTest {
         val close = context.getString(R.string.close)
 
         ActivityScenario.launch(MainActivity::class.java).use {
+            waitForAction(privacy)
             compose.onNodeWithText(privacy).performClick()
             compose.onNodeWithText(licenses).performClick()
             compose.onNodeWithText(licenses).assertIsDisplayed()
@@ -132,28 +136,42 @@ class PlayFlowTest {
         try {
             runBlocking { store.save(edited) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                compose.waitUntil(5_000) {
-                    compose.onAllNodes(hasText(newGame) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
-                }
+                waitForAction(hard)
+                compose.onNodeWithText("Continue").assertIsDisplayed()
                 compose.onNodeWithText(privacy).performClick()
                 compose.onNodeWithText(privacyDetails).assertIsDisplayed()
                 compose.onNodeWithText(context.getString(R.string.close)).performClick()
                 compose.onNodeWithText(privacyDetails).assertIsNotDisplayed()
 
-                compose.onNodeWithText(newGame).performClick()
                 compose.onNodeWithText(hard).performClick()
                 compose.onNodeWithText(cancel).performClick()
                 assertEquals(edited, runBlocking { store.load() })
 
-                compose.onNodeWithText(newGame).performClick()
-                compose.onNodeWithText(hard).performClick()
+                compose.onNodeWithText(hard).assertIsDisplayed().performClick()
                 compose.onNodeWithText(discard).performClick()
                 compose.waitUntil(5_000) { runBlocking { store.load().puzzleId.startsWith("hard-") } }
+                waitForAction(newGame)
+                val otherDifficulties = listOf(
+                    R.string.difficulty_easy to "easy-",
+                    R.string.difficulty_medium to "medium-",
+                )
+                for ((label, prefix) in otherDifficulties) {
+                    waitForAction(newGame)
+                    compose.onNodeWithText(newGame).performClick()
+                    compose.onNodeWithText(context.getString(label)).performClick()
+                    compose.waitUntil(5_000) { runBlocking { store.load().puzzleId.startsWith(prefix) } }
+                }
             }
             val stored = runBlocking { store.load() }
             assertEquals(SudokuPuzzles.newGame(stored.puzzleId), stored)
         } finally {
             runBlocking { store.save(original) }
+        }
+    }
+
+    private fun waitForAction(label: String) {
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText(label) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

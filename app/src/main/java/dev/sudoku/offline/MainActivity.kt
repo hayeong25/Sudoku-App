@@ -2,6 +2,7 @@ package dev.sudoku.offline
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -64,6 +65,17 @@ class MainActivity : ComponentActivity() {
             var chooseDifficulty by rememberSaveable(session) { mutableStateOf(false) }
             var pendingPuzzleId by rememberSaveable(session) { mutableStateOf<String?>(null) }
             var showPrivacy by rememberSaveable { mutableStateOf(false) }
+            val choosePuzzle = { current: SudokuGame, difficulty: SudokuDifficulty ->
+                val nextPuzzleId = SudokuPuzzles.nextId(difficulty, current.puzzleId)
+                if (state.canContinue) {
+                    pendingPuzzleId = nextPuzzleId
+                } else {
+                    model.newGame(current, session, nextPuzzleId)
+                }
+            }
+            BackHandler(enabled = state.showingGame && !state.storageError && !state.replacingPuzzle) {
+                model.showEntry(session)
+            }
             val colors = sudokuColors(isSystemInDarkTheme())
             MaterialTheme(colorScheme = colors) {
                 Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
@@ -97,6 +109,14 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                    } else if (!state.showingGame) {
+                        EntryScreen(
+                            separatingHinge = hinge,
+                            canContinue = state.canContinue,
+                            onContinue = { model.continueGame(session) },
+                            onChooseDifficulty = { choosePuzzle(game, it) },
+                            onShowPrivacy = { showPrivacy = true },
+                        )
                     } else {
                         SudokuScreen(
                             game = game,
@@ -132,15 +152,10 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (game != null && !state.storageError && !state.replacingPuzzle) {
-                    if (chooseDifficulty) {
+                    if (state.showingGame && chooseDifficulty) {
                         DifficultyDialog(hinge, onDismiss = { chooseDifficulty = false }) { difficulty ->
                             chooseDifficulty = false
-                            val nextPuzzleId = SudokuPuzzles.nextId(difficulty, game.puzzleId)
-                            if (game.hasProgress && !game.isComplete) {
-                                pendingPuzzleId = nextPuzzleId
-                            } else {
-                                model.newGame(game, session, nextPuzzleId)
-                            }
+                            choosePuzzle(game, difficulty)
                         }
                     }
                     val replacement = state.puzzleReplacement
