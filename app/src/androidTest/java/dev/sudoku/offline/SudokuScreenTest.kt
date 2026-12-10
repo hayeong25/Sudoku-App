@@ -115,7 +115,9 @@ class SudokuScreenTest {
         }
 
         compose.onNodeWithText("1").assertIsNotEnabled()
-        compose.onNodeWithText(context.getString(R.string.erase)).assertIsEnabled()
+        compose.onNodeWithContentDescription(context.getString(R.string.notes)).assertIsSelected()
+        compose.onNodeWithContentDescription(context.getString(R.string.erase)).assertIsEnabled()
+        compose.onNodeWithContentDescription(context.getString(R.string.undo)).assertIsEnabled()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -433,7 +435,7 @@ class SudokuScreenTest {
         val first = compose.onNodeWithContentDescription(cellDescription(game, 0)).fetchSemanticsNode()
         val second = compose.onNodeWithContentDescription(cellDescription(game, 1)).fetchSemanticsNode()
         assertTrue(first.boundsInRoot.left < second.boundsInRoot.left)
-        compose.onNodeWithText(context.getString(R.string.notes))
+        compose.onNodeWithContentDescription(context.getString(R.string.notes))
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
@@ -493,7 +495,8 @@ class SudokuScreenTest {
 
         for (action in listOf(R.string.notes, R.string.erase, R.string.undo)) {
             val label = context.getString(action)
-            val node = compose.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode()
+            compose.onNodeWithText(label).assertDoesNotExist()
+            val node = compose.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode()
             assertEquals(label, node.size.height.toFloat(), node.boundsInRoot.height, 1f)
         }
     }

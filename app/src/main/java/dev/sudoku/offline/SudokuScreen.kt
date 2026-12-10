@@ -32,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -77,6 +78,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -673,11 +675,12 @@ private fun PuzzleControls(
                 onClick = onNoteMode,
                 modifier = Modifier.weight(1f).heightIn(min = minimumControlHeight),
                 label = {
-                    Text(
-                        stringResource(R.string.notes),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                    )
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_action_notes),
+                            contentDescription = stringResource(R.string.notes),
+                        )
+                    }
                 },
             )
             TextButton(
@@ -686,7 +689,10 @@ private fun PuzzleControls(
                 modifier = Modifier.weight(1f).heightIn(min = minimumControlHeight),
                 contentPadding = PaddingValues(4.dp),
             ) {
-                Text(stringResource(R.string.erase), textAlign = TextAlign.Center)
+                Icon(
+                    painter = painterResource(R.drawable.ic_action_erase),
+                    contentDescription = stringResource(R.string.erase),
+                )
             }
             TextButton(
                 onClick = onUndo,
@@ -694,7 +700,10 @@ private fun PuzzleControls(
                 modifier = Modifier.weight(1f).heightIn(min = minimumControlHeight),
                 contentPadding = PaddingValues(4.dp),
             ) {
-                Text(stringResource(R.string.undo), textAlign = TextAlign.Center)
+                Icon(
+                    painter = painterResource(R.drawable.ic_action_undo),
+                    contentDescription = stringResource(R.string.undo),
+                )
             }
         }
     }
