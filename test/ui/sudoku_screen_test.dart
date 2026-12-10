@@ -1,0 +1,193 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sudoku_offline/game/game_controller.dart';
+import 'package:sudoku_offline/game/puzzle_catalog.dart';
+import 'package:sudoku_offline/storage/game_store.dart';
+import 'package:sudoku_offline/ui/sudoku_screen.dart';
+
+class _MemoryStore implements GameStore {
+  @override
+  Future<String?> readSnapshot() async => null;
+
+  @override
+  Future<void> writeSnapshot(String snapshot) async {}
+
+  @override
+  Future<void> resetSnapshot(String snapshot) async {}
+}
+
+Future<GameController> _mount(WidgetTester tester, {TextScaler? scale}) async {
+  final catalog = await tester.runAsync(SudokuCatalog.load);
+  final controller = GameController(catalog: catalog!, store: _MemoryStore());
+  await controller.ready;
+  addTearDown(controller.dispose);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: scale),
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, child) => SudokuScreen(
+                state: controller.state,
+                controller: controller,
+                onChooseDifficulty: () {},
+                onShowPrivacy: () {},
+                onBack: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  return controller;
+}
+
+Finder _cell(int index) => find.byKey(ValueKey('cell-$index'));
+
+void main() {
+  testWidgets('landscape keeps all nine rows on screen', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(680, 380));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _mount(tester);
+
+    expect(tester.getRect(_cell(80)).bottom, lessThanOrEqualTo(380));
+    expect(tester.getRect(_cell(0)).top, greaterThanOrEqualTo(0));
+  });
+
+  testWidgets('all 81 cells have distinct hit bounds and semantic labels', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+
+    final controller = await _mount(tester);
+
+    expect(
+      find.byWidgetPredicate((widget) {
+        final key = widget.key;
+        return key is ValueKey<String> && key.value.startsWith('cell-');
+      }),
+      findsNWidgets(81),
+    );
+    expect(find.bySemanticsLabel('Row 1, column 1, blank'), findsOneWidget);
+    final hitRegions = <Rect>{};
+    for (var index = 0; index < 81; index++) {
+      final cell = _cell(index);
+      final label = tester.getSemantics(cell).label;
+      expect(
+        label,
+        startsWith('Row ${index ~/ 9 + 1}, column ${index % 9 + 1}, '),
+      );
+      final region = tester.getRect(cell);
+      expect(
+        hitRegions.every(
+          (other) => !other.deflate(0.01).overlaps(region.deflate(0.01)),
+        ),
+        isTrue,
+      );
+      hitRegions.add(region);
+    }
+
+    final first = tester.getRect(_cell(0));
+    final second = tester.getRect(_cell(1));
+    expect(first.right, closeTo(second.left, 0.01));
+    await tester.tapAt(Offset(first.right - 0.5, first.center.dy));
+    await tester.pump();
+    expect(controller.state.selectedCell, 0);
+    await tester.tapAt(Offset(second.left + 0.5, second.center.dy));
+    await tester.pump();
+    expect(controller.state.selectedCell, 1);
+    semantics.dispose();
+  });
+
+  testWidgets('keyboard moves the selected cell and edits the focused square', (
+    tester,
+  ) async {
+    final controller = await _mount(tester);
+
+    await tester.tap(_cell(0));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(controller.state.selectedCell, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad4);
+    await tester.pump();
+    expect(controller.state.game!.values[1], 4);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump();
+    expect(controller.state.game!.values[1], 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(controller.state.selectedCell, 2);
+  });
+
+  testWidgets(
+    'duplicate cells have a visible underline and a spoken conflict',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await _mount(tester);
+        await tester.tap(_cell(0));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.digit8);
+        await tester.pump();
+
+        expect(
+          find.bySemanticsLabel('Row 1, column 1, 8, conflicting number'),
+          findsOneWidget,
+        );
+        expect(find.text('Underlined numbers repeat'), findsOneWidget);
+        expect(find.byKey(const ValueKey('conflict-0')), findsOneWidget);
+        expect(find.byKey(const ValueKey('conflict-3')), findsOneWidget);
+      } finally {
+        handle.dispose();
+      }
+    },
+  );
+  testWidgets('keyboard focus survives the responsive layout change', (
+    tester,
+  ) async {
+    final controller = await _mount(tester);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.tap(_cell(0));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(controller.state.selectedCell, 1);
+
+    await tester.binding.setSurfaceSize(const Size(350, 640));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
+    await tester.pump();
+
+    expect(controller.state.selectedCell, 1);
+    expect(controller.state.game!.values[1], 5);
+  });
+  testWidgets('narrow large text keeps the board and keypad accessible', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(280, 420));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = await _mount(tester, scale: const TextScaler.linear(2));
+
+    await tester.ensureVisible(_cell(0));
+    await tester.tap(_cell(0));
+    await tester.pump();
+    final notes = find.byKey(const ValueKey('notes'));
+    await tester.ensureVisible(notes);
+    await tester.tap(notes);
+    await tester.pump();
+    final digit = find.byKey(const ValueKey('digit-2'));
+    await tester.ensureVisible(digit);
+    await tester.tap(digit);
+    await tester.pump();
+
+    expect(controller.state.game!.notes[0], 1 << 2);
+    expect(find.text('notes 2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

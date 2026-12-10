@@ -1,0 +1,82 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/services.dart';
+
+import 'sudoku_game.dart';
+
+enum SudokuDifficulty { easy, medium, hard }
+
+class SudokuCatalog {
+  SudokuCatalog._(this._grids) : ids = List.unmodifiable(_grids.keys);
+
+  factory SudokuCatalog.fromJson(String source) {
+    final json = jsonDecode(source);
+    if (json is! Map<String, dynamic> ||
+        json.length != _expectedIds.length ||
+        !_expectedIds.every(json.containsKey)) {
+      throw const FormatException('Invalid puzzle identifiers');
+    }
+
+    final grids = <String, List<int>>{};
+    for (final id in _expectedIds) {
+      final digits = json[id];
+      if (digits is! String ||
+          digits.length != 81 ||
+          !_digits.hasMatch(digits)) {
+        throw FormatException('Invalid puzzle grid for $id');
+      }
+      grids[id] = List.unmodifiable(
+        digits.codeUnits.map((digit) => digit - 48),
+      );
+    }
+    return SudokuCatalog._(grids);
+  }
+
+  static final _activeIds = {
+    for (final difficulty in SudokuDifficulty.values)
+      difficulty: List.generate(
+        100,
+        (index) =>
+            '${difficulty.name}-${(index + 1).toString().padLeft(3, '0')}',
+        growable: false,
+      ),
+  };
+  static final _expectedIds = [
+    'puzzle-001',
+    'puzzle-002',
+    'puzzle-003',
+    ..._activeIds.values.expand((ids) => ids),
+  ];
+  static final _digits = RegExp(r'^[0-9]{81}$');
+
+  final Map<String, List<int>> _grids;
+  final List<String> ids;
+  final _random = Random();
+
+  static Future<SudokuCatalog> load() async => SudokuCatalog.fromJson(
+    await rootBundle.loadString('assets/puzzles.json'),
+  );
+
+  String nextId(SudokuDifficulty difficulty, String currentId) {
+    final options = _activeIds[difficulty]!;
+    final current = options.indexOf(currentId);
+    return current < 0
+        ? options[_random.nextInt(options.length)]
+        : options[(current + 1) % options.length];
+  }
+
+  SudokuGame newGame([String? puzzleId]) {
+    final id = puzzleId ?? ids.first;
+    final givens = _grids[id];
+    if (givens == null) {
+      throw ArgumentError.value(id, 'puzzleId', 'Unknown puzzle');
+    }
+    return SudokuGame(
+      puzzleId: id,
+      givens: givens,
+      values: givens,
+      notes: List.filled(81, 0),
+    );
+  }
+}

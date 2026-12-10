@@ -15,3 +15,8 @@ keystore.properties
 /docs/2026-12-09-sudoku-remediation.md
 /docs/release/play-release-checklist.md
 /docs/release/store-listing.md
+
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/

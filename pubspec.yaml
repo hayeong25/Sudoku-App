@@ -1,0 +1,26 @@
+name: sudoku_offline
+description: An offline Sudoku game for Android and iOS.
+publish_to: none
+version: 0.2.0+2
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  crypto: ^3.0.8
+  flutter:
+    sdk: flutter
+  material_ui: 1.13.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/puzzles.json
+    - assets/material_icons_notice.txt
+    - app/src/main/assets/third-party-licenses.txt

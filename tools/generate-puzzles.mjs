@@ -1,6 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
-const output = new URL("../app/src/main/java/dev/sudoku/offline/PuzzleCatalog.kt", import.meta.url);
+const flutterOutput = new URL("../assets/puzzles.json", import.meta.url);
+const kotlinOutput = new URL("../app/src/main/java/dev/sudoku/offline/PuzzleCatalog.kt", import.meta.url);
+const legacyPuzzles = {
+    "puzzle-001": "000806930070090004000504086095040268000380479047960013162437800030020007700609000",
+    "puzzle-002": "800152067705304000003000048150200900902000410000901025301820050609500000070009632",
+    "puzzle-003": "700056020000824109020001805000080006060209050080615200809060000502703600070000032",
+};
 const cells = Array.from({ length: 81 }, (_, cell) => cell);
 const units = Array.from({ length: 9 }, (_, index) => [
     cells.filter((cell) => Math.floor(cell / 9) === index),
@@ -171,12 +177,25 @@ const lines = [
     ")",
     "",
 ];
-const content = lines.join("\n");
+const flutterCatalog = {
+    ...legacyPuzzles,
+    ...Object.fromEntries(Object.entries(catalog).flatMap(([level, puzzles]) =>
+        [...puzzles].map((puzzle, index) =>
+            [`${level.toLowerCase()}-${String(index + 1).padStart(3, "0")}`, puzzle],
+        ),
+    )),
+};
+const flutterContent = `${JSON.stringify(flutterCatalog, null, 2)}\n`;
+const kotlinContent = lines.join("\n");
+
 if (process.argv.includes("--check")) {
-    if (readFileSync(output, "utf8").replaceAll("\r\n", "\n") !== content) {
-        throw new Error("Catalog differs from the validated generator output");
+    if (readFileSync(flutterOutput, "utf8").replaceAll("\r\n", "\n") !== flutterContent) {
+        throw new Error("Flutter catalog differs from the validated generator output");
     }
-    console.log("Verified 300 generated puzzle grids");
+    if (readFileSync(kotlinOutput, "utf8").replaceAll("\r\n", "\n") !== kotlinContent) {
+        throw new Error("Kotlin baseline differs from the validated generator output");
+    }
+    console.log("Verified 303 Flutter puzzles and 300 Kotlin baseline puzzles");
 } else {
-    writeFileSync(output, content, "utf8");
+    writeFileSync(flutterOutput, flutterContent, "utf8");
 }

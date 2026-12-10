@@ -1,0 +1,69 @@
+package dev.sudoku.offline
+
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+class MainActivity : FlutterActivity() {
+    private var storeChannel: MethodChannel? = null
+    private var storeScope: CoroutineScope? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val store = AndroidGameStore(applicationContext)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        storeScope = scope
+        storeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "dev.sudoku.offline/game_store",
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                scope.launch {
+                    try {
+                        val arguments = call.arguments
+                        when (call.method) {
+                            "readSnapshot" -> {
+                                if (arguments == null) {
+                                    result.success(store.readSnapshot())
+                                } else {
+                                    result.error("invalid_arguments", null, null)
+                                }
+                            }
+                            "writeSnapshot", "resetSnapshot" -> {
+                                if (arguments !is String) {
+                                    result.error("invalid_arguments", null, null)
+                                    return@launch
+                                }
+                                if (call.method == "writeSnapshot") {
+                                    store.writeSnapshot(arguments)
+                                } else {
+                                    store.resetSnapshot(arguments)
+                                }
+                                result.success(null)
+                            }
+                            else -> result.notImplemented()
+                        }
+                    } catch (_: UnreadableSaveException) {
+                        result.error("unreadable_save", null, null)
+                    } catch (_: IOException) {
+                        result.error("storage_io", null, null)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        storeChannel?.setMethodCallHandler(null)
+        storeChannel = null
+        storeScope?.cancel()
+        storeScope = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+}
