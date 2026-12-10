@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
             val hinge by hingeBounds.collectAsStateWithLifecycle(initialValue = null)
             val game = state.game
             val session = state.session
+            var entryAnimationStarted by rememberSaveable { mutableStateOf(false) }
             var confirmReset by rememberSaveable { mutableStateOf(false) }
             var chooseDifficulty by rememberSaveable(session) { mutableStateOf(false) }
             var pendingPuzzleId by rememberSaveable(session) { mutableStateOf<String?>(null) }
@@ -116,6 +117,8 @@ class MainActivity : ComponentActivity() {
                             onContinue = { model.continueGame(session) },
                             onChooseDifficulty = { choosePuzzle(game, it) },
                             onShowPrivacy = { showPrivacy = true },
+                            animateEntrance = !entryAnimationStarted,
+                            onEntranceStarted = { entryAnimationStarted = true },
                         )
                     } else {
                         SudokuScreen(
