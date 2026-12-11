@@ -21,6 +21,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/cellbirch_icon.png
     - assets/puzzles.json
     - assets/material_icons_notice.txt
     - app/src/main/assets/third-party-licenses.txt
