@@ -8,6 +8,7 @@ final class StorageScreen extends StatelessWidget {
     required this.onRetry,
     required this.onReset,
     required this.onShowPrivacy,
+    this.onHome,
     super.key,
   });
 
@@ -15,6 +16,7 @@ final class StorageScreen extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onReset;
   final VoidCallback onShowPrivacy;
+  final VoidCallback? onHome;
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +52,8 @@ final class StorageScreen extends StatelessWidget {
                   onPressed: onReset,
                   child: const Text('Discard saved progress?'),
                 ),
+              if (onHome != null)
+                TextButton(onPressed: onHome, child: const Text('Home')),
               TextButton(
                 onPressed: onShowPrivacy,
                 child: const Text('Privacy policy'),

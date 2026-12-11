@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -6,6 +8,7 @@ import 'package:sudoku_offline/game/puzzle_catalog.dart';
 import 'package:sudoku_offline/game/sudoku_game.dart';
 import 'package:sudoku_offline/main.dart';
 import 'package:sudoku_offline/storage/game_store.dart';
+import 'package:sudoku_offline/ui/sudoku_screen.dart';
 
 const _solution =
     '451876932678293154923514786395741268216385479847962513162437895539128647784659321';
@@ -118,5 +121,46 @@ void main() {
     } finally {
       semantics.dispose();
     }
+  });
+
+  testWidgets('moves a legacy Daily save to its own native slot', (
+    tester,
+  ) async {
+    final catalog = await SudokuCatalog.load();
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    final initial = catalog.newGame('hard-001');
+    final cell = initial.givens.indexOf(0);
+    final daily = initial.input(cell, 4, noteMode: true);
+    final snapshot = encodeGame(daily);
+    await _store.resetSnapshot(snapshot);
+    await _store.writeProfile(
+      jsonEncode({
+        'activePuzzle': daily.puzzleId,
+        'activeSnapshot': gameSnapshotFingerprint(snapshot),
+        'activeDay': day.toIso8601String(),
+        'elapsed': 55,
+        'hints': 1,
+      }),
+    );
+
+    await tester.pumpWidget(const SudokuApp());
+    await _waitForHome(tester);
+    await _expectStored(tester, catalog.newGame());
+    await _tap(tester, find.byKey(const ValueKey('new-game-play')));
+    final board = find.byType(SudokuScreen);
+    final classic = tester.widget<SudokuScreen>(board).state.game!;
+    await _expectStored(tester, classic);
+    await _tap(tester, find.byTooltip('Back'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const SudokuApp());
+    await _waitForHome(tester);
+    await _tap(tester, find.byKey(const ValueKey('daily-action')));
+    final resumed = tester.widget<SudokuScreen>(board);
+    expect(resumed.levelLabel, 'Daily');
+    expect(resumed.hints, 1);
+    expect(resumed.state.game, daily);
+    await _expectStored(tester, classic);
   });
 }

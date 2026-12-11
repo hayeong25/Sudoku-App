@@ -72,6 +72,33 @@ void main() {
     expect(store.resets, isEmpty);
   });
 
+  test(
+    'two Daily dates can use the same board without sharing a session',
+    () async {
+      final store = TestStore();
+      final model = await create(store);
+      final firstDay = DateTime(2026, 1, 1);
+      final secondDay = DateTime(2026, 4, 11);
+
+      await model.newGame(
+        initial,
+        nextPuzzleId: initial.puzzleId,
+        day: firstDay,
+      );
+      final firstSession = model.state.session;
+      expect(model.state.day, firstDay);
+
+      await model.newGame(
+        initial,
+        nextPuzzleId: initial.puzzleId,
+        day: secondDay,
+      );
+      expect(model.state.day, secondDay);
+      expect(model.state.session, firstSession + 1);
+      expect(store.writes, [encodeGame(initial), encodeGame(initial)]);
+    },
+  );
+
   test('only confirmed unreadable data can be reset', () async {
     final store = TestStore()..readError = ioFailure();
     final model = await create(store);

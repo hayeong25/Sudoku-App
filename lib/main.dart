@@ -79,17 +79,20 @@ class _SudokuAppState extends State<SudokuApp> {
   void initState() {
     super.initState();
     _data = _loadData();
-    _entryTimer = Timer(const Duration(milliseconds: 1500), () {
-      setState(() => _showEntry = false);
-    });
+    _entryTimer = Timer(const Duration(milliseconds: 1500), _finishEntry);
+  }
+
+  void _finishEntry() {
+    _entryTimer.cancel();
+    setState(() => _showEntry = false);
   }
 
   Future<({SudokuCatalog catalog, GameProfile profile})> _loadData() async {
-    final profile = GameProfile.load(_profileStore);
-    return (
-      catalog: widget.catalog ?? await SudokuCatalog.load(),
-      profile: await profile,
-    );
+    final loadingProfile = GameProfile.load(_profileStore);
+    final catalog = widget.catalog ?? await SudokuCatalog.load();
+    final profile = await loadingProfile;
+    await profile.migrateLegacyDaily(widget.store, _profileStore, catalog);
+    return (catalog: catalog, profile: profile);
   }
 
   @override
@@ -122,15 +125,11 @@ class _SudokuAppState extends State<SudokuApp> {
               store: widget.store,
               profileStore: _profileStore,
               profile: data.profile,
-              showEntry: _showEntry,
+              entry: _showEntry ? _entryScreen() : null,
             );
           }
           if (_showEntry) {
-            return const Scaffold(
-              body: SudokuViewport(
-                child: StitchEntryScreen(version: _appVersion),
-              ),
-            );
+            return Scaffold(body: SudokuViewport(child: _entryScreen()));
           }
           return Scaffold(
             body: SudokuViewport(
@@ -161,6 +160,12 @@ class _SudokuAppState extends State<SudokuApp> {
       ),
     );
   }
+
+  Widget _entryScreen() => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: _finishEntry,
+    child: const StitchEntryScreen(version: _appVersion),
+  );
 
   static final _theme = ThemeData(
     fontFamily: 'Noto Sans KR',
@@ -197,36 +202,47 @@ class _SudokuHome extends StatefulWidget {
     required this.store,
     required this.profileStore,
     required this.profile,
-    required this.showEntry,
+    required this.entry,
   });
 
   final SudokuCatalog catalog;
   final GameStore store;
   final GameProfileStore? profileStore;
   final GameProfile profile;
-  final bool showEntry;
+  final Widget? entry;
 
   @override
   State<_SudokuHome> createState() => _SudokuHomeState();
 }
 
+class _PuzzleSession {
+  _PuzzleSession(this.controller, this.progress);
+
+  final GameController controller;
+  final PuzzleProgress progress;
+  final clock = Stopwatch();
+  SudokuState previous = const SudokuState();
+  PuzzleReplacement? scheduledReplacement;
+  int elapsedBase = 0;
+  int lastSavedSecond = 0;
+
+  int get elapsed => elapsedBase + clock.elapsed.inSeconds;
+}
+
 class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
-  late final GameController _controller;
-  final _clock = Stopwatch();
+  late final _PuzzleSession _classic;
+  late final _PuzzleSession _daily;
+  late final Listenable _slotChanges;
+  late _PuzzleSession _active;
   late final Set<StitchSetting> _enabled;
   Timer? _ticker;
-  var _elapsedBase = 0;
-  var _lastSavedSecond = 0;
   bool _foreground = true;
   bool _showResult = false;
   bool _choosing = false;
-  DateTime? _activeDay;
-  DateTime? _nextDay;
-  SudokuState _previous = const SudokuState();
-  PuzzleReplacement? _scheduledReplacement;
+  bool _showStorage = true;
 
   GameProfile get _profile => widget.profile;
-  int get _elapsed => _elapsedBase + _clock.elapsed.inSeconds;
+  GameController get _controller => _active.controller;
 
   @override
   void initState() {
@@ -243,23 +259,56 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
         : StitchSetting.values
               .where((setting) => savedSettings.contains(setting.name))
               .toSet();
-    _controller = GameController(
-      catalog: widget.catalog,
-      store: widget.store,
-      restoredSnapshot: _profile.activeSnapshot,
-      restoredMistakes: _profile.mistakes,
-      restoredHints: _profile.hints,
-    )..addListener(_gameChanged);
+    _classic = _createSlot(widget.store, _profile.classic);
+    final dailyStore = DailyGameStore(_profile, widget.profileStore);
+    _daily = _createSlot(dailyStore, _profile.daily, dailyStore: dailyStore);
+    _active = _classic;
+    _slotChanges = Listenable.merge([_classic.controller, _daily.controller]);
     _applySettings();
+  }
+
+  _PuzzleSession _createSlot(
+    GameStore store,
+    PuzzleProgress progress, {
+    DailyGameStore? dailyStore,
+  }) {
+    late final _PuzzleSession slot;
+    slot = _PuzzleSession(
+      GameController(
+        catalog: widget.catalog,
+        store: store,
+        restoredSnapshot: progress.fingerprint,
+        restoredMistakes: progress.mistakes,
+        restoredHints: progress.hints,
+        restoredDay: dailyStore == null ? null : _profile.dailyDate,
+        persistSnapshot: dailyStore == null
+            ? null
+            : (snapshot, next) => dailyStore.writeForDay(
+                snapshot,
+                next.day!,
+                progress: PuzzleProgress(
+                  puzzleId: next.game!.puzzleId,
+                  fingerprint: gameSnapshotFingerprint(snapshot),
+                  elapsed: next.session == slot.controller.state.session
+                      ? slot.elapsed
+                      : 0,
+                  mistakes: next.mistakes,
+                  hints: next.hints,
+                ),
+              ),
+      ),
+      progress,
+    );
+    slot.controller.addListener(() => _gameChanged(slot));
+    return slot;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
-    _controller
-      ..removeListener(_gameChanged)
-      ..dispose();
+    _classic.controller.dispose();
+    _daily.controller.dispose();
     super.dispose();
   }
 
@@ -269,78 +318,83 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
     if (!_foreground && _controller.state.showingGame)
       _controller.paused = true;
     _syncClock();
-    if (!_foreground) _saveProgress();
+    if (!_foreground) _saveProgress(_active);
     setState(() {});
   }
 
   void _applySettings() {
-    _controller.autoCheck = _enabled.contains(StitchSetting.autoCheck);
-    _controller.autoClearNotes = _enabled.contains(
-      StitchSetting.autoClearNotes,
-    );
+    for (final slot in [_classic, _daily]) {
+      slot.controller.autoCheck = _enabled.contains(StitchSetting.autoCheck);
+      slot.controller.autoClearNotes = _enabled.contains(
+        StitchSetting.autoClearNotes,
+      );
+    }
   }
 
   void _syncClock() {
     final state = _controller.state;
     final shouldRun =
         _foreground &&
+        _showStorage &&
         state.showingGame &&
         !state.storageError &&
         !state.replacingPuzzle &&
         state.game?.isComplete == false &&
         state.mistakes < 3 &&
         !_controller.paused;
-    if (shouldRun && !_clock.isRunning) {
-      _clock.start();
+    final slot = _active;
+    if (shouldRun && !slot.clock.isRunning) {
+      slot.clock.start();
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (_elapsed - _lastSavedSecond >= 5) _saveProgress();
+        if (slot.elapsed - slot.lastSavedSecond >= 5) _saveProgress(slot);
         if (_enabled.contains(StitchSetting.timer)) setState(() {});
       });
     } else if (!shouldRun) {
-      _clock.stop();
+      slot.clock.stop();
       _ticker?.cancel();
     }
   }
 
-  void _gameChanged() {
-    final state = _controller.state;
-    final previous = _previous;
-    _previous = state;
+  void _gameChanged(_PuzzleSession slot) {
+    final state = slot.controller.state;
+    final previous = slot.previous;
+    final active = identical(slot, _active);
+    slot.previous = state;
     final game = state.game;
     if (game != null && !state.storageError && !state.replacingPuzzle) {
       if (state.session != previous.session) {
-        _clock.stop();
-        _clock.reset();
-        _elapsedBase = 0;
-        _lastSavedSecond = 0;
-        _showResult = false;
-        _controller.paused = false;
-        _activeDay = state.started ? _nextDay : null;
-        _nextDay = null;
+        slot.clock
+          ..stop()
+          ..reset();
+        slot.elapsedBase = 0;
+        slot.lastSavedSecond = 0;
+        if (active) _showResult = false;
+        slot.controller.paused = false;
       } else if (previous.game == null &&
-          (state.started ||
-              (game.isComplete && game.puzzleId == _profile.activePuzzle))) {
-        _activeDay = _profile.activeDay;
-        _elapsedBase = _profile.elapsed;
-        _lastSavedSecond = _elapsedBase;
+          (gameSnapshotFingerprint(encodeGame(game)) ==
+                  slot.progress.fingerprint ||
+              (game.isComplete && game.puzzleId == slot.progress.puzzleId))) {
+        slot.elapsedBase = slot.progress.elapsed;
+        slot.lastSavedSecond = slot.elapsedBase;
       }
       if (game.isComplete &&
           previous.game?.isComplete != true &&
-          (state.showingGame || _profile.activePuzzle == game.puzzleId)) {
-        _clock.stop();
-        final day = _activeDay;
+          (state.showingGame || slot.progress.puzzleId == game.puzzleId)) {
+        slot.clock.stop();
+        final day = state.day;
         if (day != null) {
           final best = _profile.completedDays[day];
-          if (best == null || _elapsed < best)
-            _profile.completedDays[day] = _elapsed;
+          if (best == null || slot.elapsed < best)
+            _profile.completedDays[day] = slot.elapsed;
         } else {
           final difficulty = _difficultyFor(game.puzzleId);
           final best = _profile.bestTimes[difficulty];
-          if (best == null || _elapsed < best)
-            _profile.bestTimes[difficulty] = _elapsed;
+          if (best == null || slot.elapsed < best)
+            _profile.bestTimes[difficulty] = slot.elapsed;
         }
       }
-      if (state.showingGame &&
+      if (active &&
+          state.showingGame &&
           previous.showingGame &&
           !previous.replacingPuzzle &&
           (state.selectedCell != previous.selectedCell ||
@@ -350,83 +404,99 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
         if (_enabled.contains(StitchSetting.sound))
           unawaited(SystemSound.play(SystemSoundType.click));
       }
-      if (game != previous.game || state.showingGame != previous.showingGame)
-        _saveProgress();
+      if (state.session != previous.session ||
+          game != previous.game ||
+          state.showingGame != previous.showingGame) {
+        _saveProgress(slot);
+      }
     }
-    _syncClock();
-    _scheduleReplacement();
+    if (active) {
+      _syncClock();
+      _scheduleReplacement(slot);
+    }
   }
 
-  void _saveProgress() {
-    final state = _controller.state;
+  void _saveProgress(_PuzzleSession slot) {
+    final state = slot.controller.state;
     final game = state.game;
     if (game == null || state.storageError || state.replacingPuzzle) return;
     final active = state.canContinue;
-    _profile
-      ..activePuzzle = active ? game.puzzleId : null
-      ..activeSnapshot = active
-          ? gameSnapshotFingerprint(encodeGame(game))
-          : null
-      ..activeDay = active ? _activeDay : null
-      ..elapsed = active ? _elapsed : 0
+    slot.progress
+      ..puzzleId = active ? game.puzzleId : null
+      ..fingerprint = active ? gameSnapshotFingerprint(encodeGame(game)) : null
+      ..elapsed = active ? slot.elapsed : 0
       ..mistakes = active ? state.mistakes : 0
       ..hints = active ? state.hints : 2;
-    _lastSavedSecond = _elapsed;
+    slot.lastSavedSecond = slot.elapsed;
     _saveProfile();
   }
 
   void _saveProfile() {
-    final store = widget.profileStore;
-    if (store == null) return;
     unawaited(
-      store.writeProfile(_profile.encode()).catchError((Object error) {
+      _profile.write(widget.profileStore).catchError((Object error) {
         debugPrint('Could not save the game profile: $error');
       }),
     );
   }
 
   Future<void> _choosePuzzle(
-    SudokuDifficulty difficulty,
-    SudokuState shown, {
+    _PuzzleSession slot,
+    SudokuDifficulty difficulty, {
     DateTime? day,
     bool retry = false,
   }) async {
-    final game = shown.game;
-    if (game == null ||
-        shown.storageError ||
-        shown.replacingPuzzle ||
-        _choosing)
-      return;
-    if (!retry && day != null && day == _activeDay && shown.canContinue) {
-      await _controller.continueGame(shown.session);
-      return;
-    }
-    final nextId = retry
-        ? game.puzzleId
-        : day == null
-        ? widget.catalog.nextId(difficulty, game.puzzleId)
-        : _dailyPuzzle(day);
-
+    if (_choosing) return;
     _choosing = true;
     try {
+      final controller = slot.controller;
+      await controller.ready;
+      if (!mounted) return;
+      final shown = controller.state;
+      final game = shown.game;
+      if (shown.storageError) {
+        _activate(slot);
+        return;
+      }
+      if (game == null || shown.replacingPuzzle) return;
+      if (!retry && day != null && day == shown.day && shown.canContinue) {
+        _activate(slot);
+        await controller.continueGame(shown.session);
+        return;
+      }
+      final nextId = retry
+          ? game.puzzleId
+          : day == null
+          ? widget.catalog.nextId(difficulty, game.puzzleId)
+          : _dailyPuzzle(day);
       if (shown.canContinue && !retry) {
         final accepted = await showStitchDiscardDialog(
           context,
-          currentLevel: _puzzleTitle(game.puzzleId),
+          currentLevel: _puzzleTitle(game.puzzleId, shown.day),
           updated: false,
           anchorPoint: sudokuDialogAnchor(context),
         );
         if (!mounted || accepted != true) return;
       }
-      _nextDay = day;
-      await _controller.newGame(
+      _activate(slot);
+      await controller.newGame(
         game,
         session: shown.session,
         nextPuzzleId: nextId,
+        day: day,
       );
     } finally {
       _choosing = false;
     }
+  }
+
+  void _activate(_PuzzleSession slot) {
+    _active.clock.stop();
+    _ticker?.cancel();
+    setState(() {
+      _active = slot;
+      _showResult = false;
+      _showStorage = true;
+    });
   }
 
   String _dailyPuzzle(DateTime day) {
@@ -435,30 +505,31 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
     return 'hard-${index.toString().padLeft(3, '0')}';
   }
 
-  void _scheduleReplacement() {
-    final state = _controller.state;
+  void _scheduleReplacement(_PuzzleSession slot) {
+    final controller = slot.controller;
+    final state = controller.state;
     final replacement = state.puzzleReplacement;
-    if (replacement == null || identical(replacement, _scheduledReplacement)) {
+    if (replacement == null ||
+        identical(replacement, slot.scheduledReplacement)) {
       return;
     }
-    _scheduledReplacement = replacement;
+    slot.scheduledReplacement = replacement;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted ||
-          !identical(_controller.state.puzzleReplacement, replacement)) {
+          !identical(controller.state.puzzleReplacement, replacement)) {
         return;
       }
       final accepted = await showStitchDiscardDialog(
         context,
-        currentLevel: _puzzleTitle(replacement.expected.puzzleId),
+        currentLevel: _puzzleTitle(replacement.expected.puzzleId, state.day),
         updated: true,
         anchorPoint: sudokuDialogAnchor(context),
       );
       if (!mounted) return;
       if (accepted == true) {
-        await _controller.confirmPuzzleReplacement(replacement, state.session);
+        await controller.confirmPuzzleReplacement(replacement, state.session);
       } else {
-        _nextDay = null;
-        await _controller.dismissPuzzleReplacement(replacement, state.session);
+        await controller.dismissPuzzleReplacement(replacement, state.session);
       }
     });
   }
@@ -535,14 +606,13 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
   void _togglePause(bool paused) {
     setState(() => _controller.paused = paused);
     _syncClock();
-    if (paused) _saveProgress();
+    if (paused) _saveProgress(_active);
   }
 
-  String _levelLabel(String id) =>
-      _activeDay == null ? difficultyLabel(_difficultyFor(id)) : 'Daily';
+  String _levelLabel(String id, DateTime? day) =>
+      day == null ? difficultyLabel(_difficultyFor(id)) : 'Daily';
 
-  String _puzzleNumber(String id) {
-    final day = _activeDay;
+  String _puzzleNumber(String id, DateTime? day) {
     return day == null
         ? '#${id.split('-').last}'
         : MaterialLocalizations.of(context)
@@ -550,32 +620,42 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
               .toUpperCase();
   }
 
-  String _puzzleTitle(String id) => '${_levelLabel(id)} · ${_puzzleNumber(id)}';
+  String _puzzleTitle(String id, DateTime? day) =>
+      '${_levelLabel(id, day)} · ${_puzzleNumber(id, day)}';
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _controller,
+    listenable: _slotChanges,
     builder: (context, child) {
       final state = _controller.state;
       final game = state.game;
       final play =
-          state.showingGame && !state.storageError && !state.replacingPuzzle;
+          _showStorage &&
+          state.showingGame &&
+          game != null &&
+          !state.storageError &&
+          !state.replacingPuzzle;
       final Widget screen;
-      if (widget.showEntry) {
-        screen = const StitchEntryScreen(version: _appVersion);
-      } else if (state.storageError || game == null || state.replacingPuzzle) {
+      final entry = widget.entry;
+      if (entry != null) {
+        screen = entry;
+      } else if (_showStorage &&
+          (state.storageError || game == null || state.replacingPuzzle)) {
         screen = StorageScreen(
           state: state,
           onRetry: _controller.retry,
           onReset: _showReset,
           onShowPrivacy: _showPrivacy,
+          onHome: state.storageError
+              ? () => setState(() => _showStorage = false)
+              : null,
         );
       } else if (play && _showResult) {
         screen = StitchCompleteScreen(
-          level: _levelLabel(game.puzzleId),
-          puzzle: _puzzleNumber(game.puzzleId),
-          time: _timeLabel(_elapsed),
-          onNext: () => _choosePuzzle(_difficultyFor(game.puzzleId), state),
+          level: _levelLabel(game.puzzleId, state.day),
+          puzzle: _puzzleNumber(game.puzzleId, state.day),
+          time: _timeLabel(_active.elapsed),
+          onNext: () => _choosePuzzle(_classic, _difficultyFor(game.puzzleId)),
           onHome: () => _goHome(state.session),
         );
       } else if (play) {
@@ -583,9 +663,9 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
           state: state,
           controller: _controller,
           onBack: () => _goHome(state.session),
-          levelLabel: _levelLabel(game.puzzleId),
-          puzzleLabel: _puzzleNumber(game.puzzleId),
-          elapsed: _timeLabel(_elapsed),
+          levelLabel: _levelLabel(game.puzzleId, state.day),
+          puzzleLabel: _puzzleNumber(game.puzzleId, state.day),
+          elapsed: _timeLabel(_active.elapsed),
           mistakes: state.mistakes,
           hints: state.hints,
           paused: _controller.paused,
@@ -597,27 +677,38 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
           onResume: () => _togglePause(false),
           onHint: () => _controller.hint(state.session),
           onRetry: () => _choosePuzzle(
+            _active,
             _difficultyFor(game.puzzleId),
-            state,
-            day: _activeDay,
+            day: state.day,
             retry: true,
           ),
           onViewResult: () => setState(() => _showResult = true),
         );
       } else {
+        final classic = _classic.controller.state;
+        final daily = _daily.controller.state;
+        final classicGame = classic.game;
         screen = StitchHomeScreen(
-          canContinue: state.canContinue,
-          currentLevel: _puzzleTitle(game.puzzleId),
-          currentTime: _timeLabel(_elapsed),
-          currentFill: game.values.where((value) => value != 0).length,
+          canContinue: classic.canContinue && !classic.storageError,
+          currentLevel: classicGame == null
+              ? ''
+              : _puzzleTitle(classicGame.puzzleId, null),
+          currentTime: _timeLabel(_classic.elapsed),
+          currentFill:
+              classicGame?.values.where((value) => value != 0).length ?? 0,
           completedDays: _profile.completedDays.map(
             (day, seconds) => MapEntry(day, _timeLabel(seconds)),
           ),
-          currentDaily: state.canContinue ? _activeDay : null,
-          onContinue: () => _controller.continueGame(state.session),
-          onPlay: (difficulty) => _choosePuzzle(difficulty, state),
+          currentDaily: daily.canContinue && !daily.storageError
+              ? daily.day
+              : null,
+          onContinue: () {
+            _activate(_classic);
+            _classic.controller.continueGame(classic.session);
+          },
+          onPlay: (difficulty) => _choosePuzzle(_classic, difficulty),
           onDaily: (day) =>
-              _choosePuzzle(SudokuDifficulty.hard, state, day: day),
+              _choosePuzzle(_daily, SudokuDifficulty.hard, day: day),
           onStats: _openStats,
           onSettings: _openSettings,
         );

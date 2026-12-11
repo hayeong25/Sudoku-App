@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../game/puzzle_catalog.dart';
@@ -12,6 +14,7 @@ const _muted = Color(0xFFA6ABB4);
 const _mint = Color(0xFF6FD0A8);
 const _darkInk = Color(0xFF111B16);
 const _mintPanel = Color(0xFF1F3B2F);
+const _amber = Color(0xFFE6BD72);
 
 const _display = TextStyle(
   fontFamily: 'Unbounded',
@@ -269,6 +272,7 @@ Future<bool?> showStitchDiscardDialog(
 class _StitchHomeScreenState extends State<StitchHomeScreen> {
   SudokuDifficulty _difficulty = SudokuDifficulty.medium;
   late DateTime _selectedDate;
+  Timer? _midnight;
 
   @override
   void initState() {
@@ -277,6 +281,27 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     final current = widget.currentDaily;
     final candidate = current == null ? today : DateUtils.dateOnly(current);
     _selectedDate = candidate.isAfter(today) ? today : candidate;
+    _scheduleMidnight();
+  }
+
+  void _scheduleMidnight() {
+    final now = DateTime.now();
+    final today = DateUtils.dateOnly(now);
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(tomorrow.difference(now), () {
+      setState(() {
+        if (_selectedDate == today && widget.currentDaily == null) {
+          _selectedDate = DateUtils.dateOnly(DateTime.now());
+        }
+      });
+      _scheduleMidnight();
+    });
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    super.dispose();
   }
 
   void _play() => widget.onPlay(_difficulty);
@@ -498,10 +523,49 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     final offset = month.weekday - DateTime.monday;
     final dayCount = DateUtils.getDaysInMonth(month.year, month.month);
     final completed = widget.completedDays;
+    final current = widget.currentDaily;
+    final activeDay = current == null ? null : DateUtils.dateOnly(current);
+    final inProgress = activeDay == _selectedDate;
+    final showJump =
+        activeDay != null &&
+        !inProgress &&
+        !activeDay.isAfter(today) &&
+        (activeDay.isBefore(today) || !DateUtils.isSameMonth(activeDay, month));
     final clearTime = completed[_selectedDate];
     final solved = clearTime != null;
     final isToday = DateUtils.isSameDay(_selectedDate, today);
     final dayLabel = _selectedDate.day.toString().padLeft(2, '0');
+    final dateStatus = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Text('${months[month.month - 1]} $dayLabel', style: _headline),
+        _CardLabel(
+          inProgress
+              ? Icons.timelapse
+              : solved
+              ? Icons.check_circle_outline
+              : Icons.today_outlined,
+          inProgress
+              ? 'IN PROGRESS'
+              : solved
+              ? 'CLEARED · $clearTime'
+              : isToday
+              ? 'TODAY'
+              : 'UNSOLVED',
+        ),
+      ],
+    );
+    final action = _Action(
+      key: const ValueKey('daily-action'),
+      label: inProgress
+          ? 'Continue'
+          : solved
+          ? 'Replay'
+          : 'Play',
+      playIcon: true,
+      onTap: () => widget.onDaily(_selectedDate),
+    );
 
     return _Card(
       child: Column(
@@ -572,6 +636,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
                             dayCount,
                             today,
                             completed,
+                            activeDay,
                           ),
                         ),
                     ],
@@ -584,37 +649,37 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
               border: Border(top: BorderSide(color: _line)),
             ),
             padding: const EdgeInsets.all(12),
-            child: Row(
-              spacing: 12,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
+                if (MediaQuery.textScalerOf(context).scale(13) > 16)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [dateStatus, action],
+                  )
+                else
+                  Row(
+                    spacing: 12,
                     children: [
-                      Text(
-                        '${months[month.month - 1]} $dayLabel',
-                        style: _headline,
-                      ),
-                      _CardLabel(
-                        solved
-                            ? Icons.check_circle_outline
-                            : Icons.today_outlined,
-                        solved
-                            ? 'CLEARED · $clearTime'
-                            : isToday
-                            ? 'TODAY'
-                            : 'UNSOLVED',
-                      ),
+                      Expanded(child: dateStatus),
+                      SizedBox(width: 128, child: action),
                     ],
                   ),
-                ),
-                _Action(
-                  label: solved ? 'Replay' : 'Play',
-                  playIcon: true,
-                  width: 128,
-                  onTap: () => widget.onDaily(_selectedDate),
-                ),
+                if (showJump)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      key: const ValueKey('daily-jump'),
+                      onPressed: () =>
+                          setState(() => _selectedDate = activeDay),
+                      child: Text(
+                        'Go to in-progress day',
+                        textAlign: TextAlign.center,
+                        style: _label.copyWith(color: _mint),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -629,31 +694,41 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     int dayCount,
     DateTime today,
     Map<DateTime, String> completed,
+    DateTime? activeDay,
   ) {
     if (day < 1 || day > dayCount) return const SizedBox.shrink();
     final date = DateTime(month.year, month.month, day);
-    final solved = completed.containsKey(date);
+    final inProgress = date == activeDay;
+    final solved = !inProgress && completed.containsKey(date);
     final isToday = date == today;
     final future = date.isAfter(today);
     final selected = date == _selectedDate;
-    final fill = solved
+    final fill = inProgress
+        ? _raised
+        : solved
         ? _mint
         : isToday
         ? _mintPanel
         : future
         ? _strip
         : _raised;
-    final ink = solved
+    final ink = inProgress
+        ? _amber
+        : solved
         ? _darkInk
         : isToday
         ? _mint
         : future
         ? _muted
         : _ink;
-    final border = selected || isToday
+    final border = selected || isToday || inProgress
         ? Border.all(
-            color: solved ? _ink : _mint,
-            width: selected && (isToday || solved) ? 2 : 1,
+            color: inProgress
+                ? _amber
+                : solved
+                ? _ink
+                : _mint,
+            width: selected && (isToday || solved || inProgress) ? 2 : 1,
           )
         : null;
 
@@ -662,19 +737,39 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
       selected: selected,
       enabled: !future,
       label: MaterialLocalizations.of(context).formatFullDate(date),
+      value: inProgress ? 'In progress' : null,
       child: Material(
         color: fill,
         child: InkWell(
           onTap: future ? null : () => setState(() => _selectedDate = date),
-          child: Ink(
-            decoration: BoxDecoration(border: border),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                '$day',
-                textAlign: TextAlign.center,
-                style: _mono.copyWith(color: ink),
-                semanticsLabel: '',
+          child: SizedBox(
+            height: 40,
+            child: Ink(
+              decoration: BoxDecoration(border: border),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$day',
+                        textAlign: TextAlign.center,
+                        style: _mono.copyWith(color: ink),
+                        semanticsLabel: '',
+                      ),
+                    ),
+                  ),
+                  if (inProgress)
+                    const Positioned(
+                      bottom: 2,
+                      child: ColoredBox(
+                        color: _amber,
+                        child: SizedBox(width: 10, height: 2),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

@@ -8,10 +8,11 @@ import 'puzzle_catalog.dart';
 import 'sudoku_game.dart';
 
 final class PuzzleReplacement {
-  const PuzzleReplacement(this.puzzleId, this.expected);
+  const PuzzleReplacement(this.puzzleId, this.expected, this.day);
 
   final String puzzleId;
   final SudokuGame expected;
+  final DateTime? day;
 }
 
 @immutable
@@ -27,6 +28,7 @@ final class SudokuState {
     this.replacingPuzzle = false,
     this.showingGame = false,
     this.started = false,
+    this.day,
     this.mistakes = 0,
     this.hints = 2,
   });
@@ -41,6 +43,7 @@ final class SudokuState {
   final bool replacingPuzzle;
   final bool showingGame;
   final bool started;
+  final DateTime? day;
   final int mistakes;
   final int hints;
 
@@ -75,6 +78,7 @@ final class SudokuState {
     replacingPuzzle: replacingPuzzle ?? this.replacingPuzzle,
     showingGame: showingGame ?? this.showingGame,
     started: started,
+    day: day,
     mistakes: mistakes ?? this.mistakes,
     hints: hints ?? this.hints,
   );
@@ -87,6 +91,8 @@ final class GameController extends ChangeNotifier {
     this.restoredSnapshot,
     this.restoredMistakes = 0,
     this.restoredHints = 2,
+    this.restoredDay,
+    this.persistSnapshot,
   }) : _catalog = catalog,
        _store = store {
     ready = _enqueue(_loadGame);
@@ -97,6 +103,8 @@ final class GameController extends ChangeNotifier {
   final String? restoredSnapshot;
   final int restoredMistakes;
   final int restoredHints;
+  final DateTime? restoredDay;
+  final Future<void> Function(String, SudokuState)? persistSnapshot;
   final _waitingEdits = Queue<Future<void> Function()>();
   Future<void> _tail = Future<void>.value();
   SudokuState? _pendingSave;
@@ -221,12 +229,17 @@ final class GameController extends ChangeNotifier {
     SudokuGame expected, {
     int? session,
     String? nextPuzzleId,
+    DateTime? day,
   }) => _change(session, (state, game) {
     final ids = _catalog.ids;
     final nextId =
         nextPuzzleId ?? ids[(ids.indexOf(game.puzzleId) + 1) % ids.length];
     if (!ids.contains(nextId)) return state;
-    return _replacePuzzle(state, game, PuzzleReplacement(nextId, expected));
+    return _replacePuzzle(
+      state,
+      game,
+      PuzzleReplacement(nextId, expected, day),
+    );
   });
 
   Future<void> confirmPuzzleReplacement(
@@ -254,7 +267,11 @@ final class GameController extends ChangeNotifier {
   ) {
     if (game != replacement.expected) {
       return state._copyWith(
-        puzzleReplacement: PuzzleReplacement(replacement.puzzleId, game),
+        puzzleReplacement: PuzzleReplacement(
+          replacement.puzzleId,
+          game,
+          replacement.day,
+        ),
       );
     }
     return SudokuState(
@@ -262,6 +279,7 @@ final class GameController extends ChangeNotifier {
       session: state.session + 1,
       showingGame: true,
       started: true,
+      day: replacement.day,
     );
   }
 
@@ -308,7 +326,7 @@ final class GameController extends ChangeNotifier {
       }
 
       final next = update(current, game);
-      if (next.game == game) {
+      if (next.game == game && next.day == current.day) {
         _publish(next);
       } else {
         await _saveGame(next);
@@ -349,7 +367,8 @@ final class GameController extends ChangeNotifier {
         SudokuState(
           game: game,
           session: session,
-          started: restored,
+          started: restored || (snapshot != null && restoredDay != null),
+          day: snapshot == null ? null : restoredDay,
           mistakes: restored ? restoredMistakes : 0,
           hints: restored ? restoredHints : 2,
         ),
@@ -372,7 +391,13 @@ final class GameController extends ChangeNotifier {
     }
 
     try {
-      await _store.writeSnapshot(encodeGame(next.game!));
+      final snapshot = encodeGame(next.game!);
+      final persist = persistSnapshot;
+      if (persist == null) {
+        await _store.writeSnapshot(snapshot);
+      } else {
+        await persist(snapshot, next);
+      }
       _pendingSave = null;
       _publish(next);
     } on Exception {

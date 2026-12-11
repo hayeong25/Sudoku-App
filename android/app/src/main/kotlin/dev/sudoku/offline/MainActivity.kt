@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : FlutterActivity() {
     private var storeChannel: MethodChannel? = null
@@ -54,7 +55,10 @@ class MainActivity : FlutterActivity() {
                                     result.error("invalid_arguments", null, null)
                                     return@launch
                                 }
-                                profile.edit().putString("profile", arguments).apply()
+                                val saved = withContext(Dispatchers.IO) {
+                                    profile.edit().putString("profile", arguments).commit()
+                                }
+                                if (!saved) throw IOException("Could not save game profile")
                                 result.success(null)
                             }
                             else -> result.notImplemented()

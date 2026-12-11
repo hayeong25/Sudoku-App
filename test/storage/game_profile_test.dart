@@ -1,0 +1,250 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sudoku_offline/game/game_snapshot.dart';
+import 'package:sudoku_offline/game/puzzle_catalog.dart';
+import 'package:sudoku_offline/storage/game_profile.dart';
+import 'package:sudoku_offline/storage/game_store.dart';
+
+final class _MemoryStore implements GameProfileStore, GameStore {
+  String? profile;
+  String? snapshot;
+  Completer<void>? profileWriteGate;
+  bool failNextSnapshotWrite = false;
+  int profileWrites = 0;
+
+  @override
+  Future<String?> readProfile() async => profile;
+
+  @override
+  Future<void> writeProfile(String value) async {
+    profileWrites++;
+    await profileWriteGate?.future;
+    profile = value;
+  }
+
+  @override
+  Future<String?> readSnapshot() async => snapshot;
+
+  @override
+  Future<void> writeSnapshot(String value) async {
+    if (failNextSnapshotWrite) {
+      failNextSnapshotWrite = false;
+      throw const FormatException('Classic write interrupted');
+    }
+    snapshot = value;
+  }
+
+  @override
+  Future<void> resetSnapshot(String value) => writeSnapshot(value);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final day = DateTime(2026, 12, 11);
+  late SudokuCatalog catalog;
+  late String classicBoard;
+  late String dailyBoard;
+  late String dailyFingerprint;
+
+  setUpAll(() async {
+    catalog = await SudokuCatalog.load();
+    classicBoard = encodeGame(catalog.newGame('easy-002'));
+    dailyBoard = encodeGame(catalog.newGame('medium-001'));
+    dailyFingerprint = gameSnapshotFingerprint(dailyBoard);
+  });
+
+  String oldProfile({DateTime? activeDay, String? fingerprint}) => jsonEncode({
+    'settings': ['timer'],
+    'bestTimes': {'easy': 67},
+    'completedDays': {DateTime(2026, 12, 10).toIso8601String(): 59},
+    'activePuzzle': 'medium-001',
+    'activeSnapshot': fingerprint ?? dailyFingerprint,
+    'activeDay': activeDay?.toIso8601String(),
+    'elapsed': 120,
+    'mistakes': 2,
+    'hints': 1,
+  });
+
+  test('restores old classic progress and shared profile fields', () async {
+    final store = _MemoryStore()..profile = oldProfile();
+    final profile = await GameProfile.load(store);
+    await profile.migrateLegacyDaily(store, store, catalog);
+
+    expect(profile.enabledSettings, {'timer'});
+    expect(profile.bestTimes, {SudokuDifficulty.easy: 67});
+    expect(profile.completedDays, {DateTime(2026, 12, 10): 59});
+    expect(profile.classic.puzzleId, 'medium-001');
+    expect(profile.classic.fingerprint, dailyFingerprint);
+    expect(profile.classic.elapsed, 120);
+    expect(profile.classic.mistakes, 2);
+    expect(profile.classic.hints, 1);
+    expect(profile.dailySnapshot, isNull);
+  });
+
+  test('resumes migration after the Classic write was interrupted', () async {
+    final store = _MemoryStore()
+      ..profile = oldProfile(activeDay: day)
+      ..snapshot = dailyBoard
+      ..failNextSnapshotWrite = true;
+    final initial = await GameProfile.load(store);
+
+    await expectLater(
+      initial.migrateLegacyDaily(store, store, catalog),
+      throwsFormatException,
+    );
+    expect(store.snapshot, dailyBoard);
+
+    final restarted = await GameProfile.load(store);
+    expect(restarted.dailyDate, day);
+    expect(restarted.dailySnapshot, dailyBoard);
+    expect(restarted.daily.elapsed, 120);
+    expect(restarted.daily.mistakes, 2);
+    expect(restarted.daily.hints, 1);
+    await restarted.migrateLegacyDaily(store, store, catalog);
+
+    expect(store.snapshot, encodeGame(catalog.newGame()));
+    final migrated = await GameProfile.load(store);
+    expect(migrated.dailySnapshot, dailyBoard);
+    expect(migrated.classic.fingerprint, isNull);
+    final writes = store.profileWrites;
+    await migrated.migrateLegacyDaily(store, store, catalog);
+    expect(store.profileWrites, writes);
+  });
+
+  test('preserves a different Classic board on migration retry', () async {
+    final store = _MemoryStore()
+      ..profile = oldProfile(activeDay: day)
+      ..snapshot = dailyBoard
+      ..failNextSnapshotWrite = true;
+    final initial = await GameProfile.load(store);
+    await expectLater(
+      initial.migrateLegacyDaily(store, store, catalog),
+      throwsFormatException,
+    );
+
+    store.snapshot = classicBoard;
+    final restarted = await GameProfile.load(store);
+    await restarted.migrateLegacyDaily(store, store, catalog);
+    expect(store.snapshot, classicBoard);
+    expect(restarted.dailySnapshot, dailyBoard);
+  });
+
+  test('leaves unverified legacy progress eligible for Classic', () async {
+    final store = _MemoryStore()
+      ..profile = oldProfile(activeDay: day)
+      ..snapshot = classicBoard;
+    final profile = await GameProfile.load(store);
+    await profile.migrateLegacyDaily(store, store, catalog);
+
+    expect(store.snapshot, classicBoard);
+    final restarted = await GameProfile.load(store);
+    expect(restarted.dailySnapshot, isNull);
+    expect(restarted.classic.fingerprint, dailyFingerprint);
+    expect(restarted.classic.elapsed, 120);
+  });
+
+  test('stores Daily edits and resets independently from Classic', () async {
+    final store = _MemoryStore()..snapshot = classicBoard;
+    final profile = await GameProfile.load(store);
+    profile.classic
+      ..elapsed = 45
+      ..fingerprint = gameSnapshotFingerprint(classicBoard);
+    final dailyStore = DailyGameStore(profile, store);
+    await dailyStore.writeForDay(dailyBoard, day);
+    await dailyStore.writeSnapshot('updated Daily snapshot');
+    profile.daily
+      ..elapsed = 91
+      ..hints = 0;
+    await profile.write(store);
+
+    final restored = await GameProfile.load(store);
+    final restoredDailyStore = DailyGameStore(restored, store);
+    expect(await restoredDailyStore.readSnapshot(), 'updated Daily snapshot');
+    expect(restored.dailyDate, day);
+    expect(restored.daily.elapsed, 91);
+    expect(restored.classic.elapsed, 45);
+
+    await restoredDailyStore.resetSnapshot(dailyBoard);
+    final cleared = await GameProfile.load(store);
+    expect(cleared.dailySnapshot, isNull);
+    expect(cleared.dailyDate, isNull);
+    expect(cleared.daily.elapsed, 0);
+    expect(cleared.daily.hints, 2);
+    expect(cleared.classic.elapsed, 45);
+    expect(store.snapshot, classicBoard);
+  });
+
+  test('commits Daily board, date, and metadata together', () async {
+    final store = _MemoryStore();
+    final profile = await GameProfile.load(store);
+    final dailyStore = DailyGameStore(profile, store);
+    final liveProgress = profile.daily;
+    final progress = PuzzleProgress(
+      puzzleId: 'medium-001',
+      fingerprint: dailyFingerprint,
+      elapsed: 39,
+      mistakes: 1,
+      hints: 0,
+    );
+    await dailyStore.writeForDay(dailyBoard, day, progress: progress);
+
+    final restored = await GameProfile.load(store);
+    expect(restored.dailyDate, day);
+    expect(restored.dailySnapshot, dailyBoard);
+    expect(restored.daily.puzzleId, 'medium-001');
+    expect(restored.daily.fingerprint, dailyFingerprint);
+    expect(restored.daily.elapsed, 39);
+    expect(restored.daily.mistakes, 1);
+    expect(restored.daily.hints, 0);
+
+    final gate = Completer<void>();
+    store.profileWriteGate = gate;
+    final failed = dailyStore.writeForDay(
+      classicBoard,
+      day.add(const Duration(days: 1)),
+      progress: PuzzleProgress(elapsed: 63),
+    );
+    final failure = expectLater(failed, throwsFormatException);
+    await Future<void>.delayed(Duration.zero);
+    gate.completeError(const FormatException('Profile write interrupted'));
+    await failure;
+
+    expect(profile.dailyDate, day);
+    expect(profile.dailySnapshot, dailyBoard);
+    expect(profile.daily, same(liveProgress));
+    expect(profile.daily.elapsed, 39);
+  });
+
+  test(
+    'queues profile writes in order and recovers after a failed write',
+    () async {
+      final store = _MemoryStore();
+      final profile = await GameProfile.load(store);
+      final dailyStore = DailyGameStore(profile, store);
+      final gate = Completer<void>();
+      store.profileWriteGate = gate;
+      final failed = dailyStore.writeForDay(dailyBoard, day);
+      final failure = expectLater(failed, throwsFormatException);
+      await Future<void>.delayed(Duration.zero);
+      expect(store.profileWrites, 1);
+
+      final updatedDay = day.add(const Duration(days: 1));
+      final dailySaved = dailyStore.writeForDay(dailyBoard, updatedDay);
+      profile.classic.elapsed = 86;
+      final classicSaved = profile.write(store);
+      expect(store.profileWrites, 1);
+      store.profileWriteGate = null;
+      gate.completeError(const FormatException('Profile write interrupted'));
+      await failure;
+      await dailySaved;
+      await classicSaved;
+
+      final restarted = await GameProfile.load(store);
+      expect(restarted.dailyDate, updatedDay);
+      expect(restarted.dailySnapshot, dailyBoard);
+      expect(restarted.classic.elapsed, 86);
+    },
+  );
+}
