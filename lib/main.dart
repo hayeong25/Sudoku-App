@@ -22,6 +22,7 @@ import 'ui/sudoku_screen.dart';
 import 'ui/sudoku_viewport.dart';
 
 const _appVersion = 'v0.2.0';
+const _startupEntry = StitchEntryScreen(version: _appVersion);
 const _fontLicenses = {
   'Unbounded': 'Unbounded-OFL.txt',
   'Noto Sans KR': 'NotoSansKR-OFL.txt',
@@ -29,7 +30,7 @@ const _fontLicenses = {
 };
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     for (final font in _fontLicenses.entries) {
       yield LicenseEntryWithLineBreaks([
@@ -48,7 +49,9 @@ void main() {
       );
     }
   });
-  runApp(const SudokuApp());
+  runApp(
+    SudokuApp(firstFrameRasterized: binding.waitUntilFirstFrameRasterized),
+  );
 }
 
 class SudokuApp extends StatefulWidget {
@@ -56,10 +59,12 @@ class SudokuApp extends StatefulWidget {
     super.key,
     this.catalog,
     this.store = const PlatformGameStore(),
+    this.firstFrameRasterized,
   });
 
   final SudokuCatalog? catalog;
   final GameStore store;
+  final Future<void>? firstFrameRasterized;
 
   @override
   State<SudokuApp> createState() => _SudokuAppState();
@@ -67,7 +72,7 @@ class SudokuApp extends StatefulWidget {
 
 class _SudokuAppState extends State<SudokuApp> {
   late Future<({SudokuCatalog catalog, GameProfile profile})> _data;
-  late final Timer _entryTimer;
+  Timer? _entryTimer;
   bool _showEntry = true;
 
   GameProfileStore? get _profileStore {
@@ -79,12 +84,13 @@ class _SudokuAppState extends State<SudokuApp> {
   void initState() {
     super.initState();
     _data = _loadData();
-    _entryTimer = Timer(const Duration(milliseconds: 1500), _finishEntry);
-  }
-
-  void _finishEntry() {
-    _entryTimer.cancel();
-    setState(() => _showEntry = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await widget.firstFrameRasterized;
+      if (!mounted) return;
+      _entryTimer = Timer(const Duration(seconds: 2), () {
+        setState(() => _showEntry = false);
+      });
+    });
   }
 
   Future<({SudokuCatalog catalog, GameProfile profile})> _loadData() async {
@@ -97,7 +103,7 @@ class _SudokuAppState extends State<SudokuApp> {
 
   @override
   void dispose() {
-    _entryTimer.cancel();
+    _entryTimer?.cancel();
     super.dispose();
   }
 
@@ -125,33 +131,27 @@ class _SudokuAppState extends State<SudokuApp> {
               store: widget.store,
               profileStore: _profileStore,
               profile: data.profile,
-              entry: _showEntry ? _entryScreen() : null,
+              showEntry: _showEntry,
             );
           }
-          if (_showEntry) {
-            return Scaffold(body: SudokuViewport(child: _entryScreen()));
+          if (_showEntry || !result.hasError) {
+            return const Scaffold(body: SudokuViewport(child: _startupEntry));
           }
           return Scaffold(
             body: SudokuViewport(
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: result.hasError
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('Your puzzle could not be loaded.'),
-                            TextButton(
-                              onPressed: () =>
-                                  setState(() => _data = _loadData()),
-                              child: const Text('Try again'),
-                            ),
-                          ],
-                        )
-                      : Semantics(
-                          liveRegion: true,
-                          child: const Text('Loading your puzzle…'),
-                        ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Your puzzle could not be loaded.'),
+                      TextButton(
+                        onPressed: () => setState(() => _data = _loadData()),
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -160,12 +160,6 @@ class _SudokuAppState extends State<SudokuApp> {
       ),
     );
   }
-
-  Widget _entryScreen() => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: _finishEntry,
-    child: const StitchEntryScreen(version: _appVersion),
-  );
 
   static final _theme = ThemeData(
     fontFamily: 'Noto Sans KR',
@@ -202,14 +196,14 @@ class _SudokuHome extends StatefulWidget {
     required this.store,
     required this.profileStore,
     required this.profile,
-    required this.entry,
+    required this.showEntry,
   });
 
   final SudokuCatalog catalog;
   final GameStore store;
   final GameProfileStore? profileStore;
   final GameProfile profile;
-  final Widget? entry;
+  final bool showEntry;
 
   @override
   State<_SudokuHome> createState() => _SudokuHomeState();
@@ -636,9 +630,8 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
           !state.storageError &&
           !state.replacingPuzzle;
       final Widget screen;
-      final entry = widget.entry;
-      if (entry != null) {
-        screen = entry;
+      if (widget.showEntry || (game == null && !state.storageError)) {
+        screen = _startupEntry;
       } else if (_showStorage &&
           (state.storageError || game == null || state.replacingPuzzle)) {
         screen = StorageScreen(

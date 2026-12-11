@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -10,15 +11,17 @@ import 'package:sudoku_offline/storage/game_store.dart';
 import 'package:sudoku_offline/ui/sudoku_screen.dart';
 
 final class MemoryGameStore implements GameStore, GameProfileStore {
-  MemoryGameStore(this.snapshot);
+  MemoryGameStore(this.snapshot, {this.beforeRead});
 
   String? snapshot;
   String? profile;
+  final Future<void>? beforeRead;
   bool unreadable = false;
   int resetCount = 0;
 
   @override
   Future<String?> readSnapshot() async {
+    await beforeRead;
     if (unreadable) throw const UnreadableSaveException();
     return snapshot;
   }
@@ -41,7 +44,7 @@ final class MemoryGameStore implements GameStore, GameProfileStore {
 }
 
 Future<void> _waitForHome(WidgetTester tester) async {
-  await tester.pump(const Duration(milliseconds: 1500));
+  await tester.pump(const Duration(seconds: 2));
   await tester.pumpAndSettle();
 }
 
@@ -61,13 +64,22 @@ void main() {
     );
   });
 
-  testWidgets('shows entry for 1.5 seconds before opening home', (
-    tester,
-  ) async {
+  testWidgets('shows entry for 2 seconds before opening home', (tester) async {
+    final rasterized = Completer<void>();
     await tester.pumpWidget(
-      SudokuApp(catalog: catalog, store: MemoryGameStore(null)),
+      SudokuApp(
+        catalog: catalog,
+        store: MemoryGameStore(null),
+        firstFrameRasterized: rasterized.future,
+      ),
     );
-    await tester.pump(const Duration(milliseconds: 1499));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Calm logic, anywhere.'), findsOneWidget);
+    rasterized.complete();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Calm logic, anywhere.'));
+    await tester.pump(const Duration(milliseconds: 999));
     expect(find.text('Calm logic, anywhere.'), findsOneWidget);
     expect(find.text('Easy'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1));
@@ -76,6 +88,25 @@ void main() {
     expect(find.text('Cellbirch Sudoku'), findsOneWidget);
     expect(find.text('Easy'), findsOneWidget);
     expect(find.text('Continue'), findsNothing);
+  });
+
+  testWidgets('keeps entry visible during a slow initial save read', (
+    tester,
+  ) async {
+    final ready = Completer<void>();
+    await tester.pumpWidget(
+      SudokuApp(
+        catalog: catalog,
+        store: MemoryGameStore(null, beforeRead: ready.future),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Calm logic, anywhere.'), findsOneWidget);
+    expect(find.text('Loading your puzzle…'), findsNothing);
+
+    ready.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('NEW GAME'), findsOneWidget);
   });
 
   testWidgets('cancelling the discard flow preserves a saved game', (

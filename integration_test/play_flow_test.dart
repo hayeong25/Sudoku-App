@@ -24,7 +24,7 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _waitForHome(WidgetTester tester) async {
-  await tester.pump(const Duration(milliseconds: 1500));
+  await tester.pump(const Duration(seconds: 2));
   await tester.pumpAndSettle();
 }
 

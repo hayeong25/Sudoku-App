@@ -45,7 +45,7 @@ Future<void> _openApp(
 ) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
-  await tester.pump(const Duration(milliseconds: 1500));
+  await tester.pump(const Duration(seconds: 2));
   await tester.pumpAndSettle();
 }
 
