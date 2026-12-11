@@ -30,6 +30,17 @@ import UIKit
           return
         }
         operation = store.readSnapshot
+      case "readProfile":
+        operation = store.readProfile
+      case "writeProfile":
+        guard let profile = call.arguments as? String else {
+          result(FlutterError(code: "invalid_arguments", message: nil, details: nil))
+          return
+        }
+        operation = {
+          try store.writeProfile(profile)
+          return nil
+        }
       case "writeSnapshot", "resetSnapshot":
         guard let snapshot = call.arguments as? String else {
           result(FlutterError(code: "invalid_arguments", message: nil, details: nil))

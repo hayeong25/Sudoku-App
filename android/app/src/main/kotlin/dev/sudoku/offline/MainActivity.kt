@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val store = AndroidGameStore(applicationContext)
+        val profile = getSharedPreferences("sudoku_profile", MODE_PRIVATE)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         storeScope = scope
         storeChannel = MethodChannel(
@@ -45,6 +46,15 @@ class MainActivity : FlutterActivity() {
                                 } else {
                                     store.resetSnapshot(arguments)
                                 }
+                                result.success(null)
+                            }
+                            "readProfile" -> result.success(profile.getString("profile", null))
+                            "writeProfile" -> {
+                                if (arguments !is String) {
+                                    result.error("invalid_arguments", null, null)
+                                    return@launch
+                                }
+                                profile.edit().putString("profile", arguments).apply()
                                 result.success(null)
                             }
                             else -> result.notImplemented()

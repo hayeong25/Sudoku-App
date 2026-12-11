@@ -34,8 +34,6 @@ Future<GameController> _mount(WidgetTester tester, {TextScaler? scale}) async {
               builder: (context, child) => SudokuScreen(
                 state: controller.state,
                 controller: controller,
-                onChooseDifficulty: () {},
-                onShowPrivacy: () {},
                 onBack: () {},
               ),
             ),
@@ -50,6 +48,25 @@ Future<GameController> _mount(WidgetTester tester, {TextScaler? scale}) async {
 Finder _cell(int index) => find.byKey(ValueKey('cell-$index'));
 
 void main() {
+  testWidgets('portrait places the tools and all digits below the board', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(411, 658));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _mount(tester);
+
+    expect(find.byTooltip('Back'), findsOneWidget);
+    expect(find.text('0/3'), findsOneWidget);
+    final undo = tester.getRect(find.byKey(const ValueKey('undo')));
+    final first = tester.getRect(find.byKey(const ValueKey('digit-1')));
+    final last = tester.getRect(find.byKey(const ValueKey('digit-9')));
+    expect(undo.top, greaterThan(tester.getRect(_cell(80)).bottom));
+    expect(first.top, greaterThan(undo.bottom));
+    expect(last.top, first.top);
+    expect(last.left, greaterThan(first.right));
+    expect(last.bottom, lessThanOrEqualTo(658));
+  });
+
   testWidgets('landscape keeps all nine rows on screen', (tester) async {
     await tester.binding.setSurfaceSize(const Size(680, 380));
     addTearDown(() => tester.binding.setSurfaceSize(null));

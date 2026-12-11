@@ -8,51 +8,6 @@ String difficultyLabel(SudokuDifficulty difficulty) => switch (difficulty) {
   SudokuDifficulty.hard => 'Hard',
 };
 
-Future<SudokuDifficulty?> showDifficultyDialog(
-  BuildContext context, {
-  Offset? anchorPoint,
-}) => showDialog<SudokuDifficulty>(
-  context: context,
-  anchorPoint: anchorPoint,
-  builder: (dialogContext) => AlertDialog(
-    scrollable: true,
-    title: const Text('Choose a difficulty'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final difficulty in SudokuDifficulty.values)
-          TextButton(
-            style: TextButton.styleFrom(
-              alignment: AlignmentDirectional.centerStart,
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(difficulty),
-            child: Text(difficultyLabel(difficulty)),
-          ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(dialogContext).pop(),
-        child: const Text('Cancel'),
-      ),
-    ],
-  ),
-);
-
-Future<bool?> showDiscardDialog(
-  BuildContext context, {
-  required bool updated,
-  Offset? anchorPoint,
-}) => _showNewPuzzleConfirmation(
-  context,
-  title: 'Start a new puzzle?',
-  message: updated
-      ? 'Your progress changed. Starting a new puzzle will discard your latest progress.'
-      : 'Your current puzzle progress will be lost.',
-  anchorPoint: anchorPoint,
-);
-
 Future<bool?> showResetDialog(BuildContext context, {Offset? anchorPoint}) =>
     _showNewPuzzleConfirmation(
       context,

@@ -4,34 +4,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sudoku_offline/game/game_controller.dart';
 import 'package:sudoku_offline/game/puzzle_catalog.dart';
-import 'package:sudoku_offline/ui/entry_screen.dart';
+import 'package:sudoku_offline/ui/stitch_home.dart';
+import 'package:sudoku_offline/ui/storage_screen.dart';
 import 'package:sudoku_offline/ui/sudoku_dialogs.dart';
 
 void main() {
   testWidgets(
-    'entry chooses the Normal tier and offers progress conditionally',
+    'home chooses the Normal tier and offers progress conditionally',
     (tester) async {
       SudokuDifficulty? chosen;
       var continued = 0;
-      var privacy = 0;
       Widget app(bool canContinue) => MaterialApp(
         home: Scaffold(
-          body: EntryScreen(
+          body: _home(
             canContinue: canContinue,
             onContinue: () => continued++,
-            onChooseDifficulty: (value) => chosen = value,
-            onShowPrivacy: () => privacy++,
+            onPlay: (value) => chosen = value,
           ),
         ),
       );
 
       await tester.pumpWidget(app(false));
-      expect(find.text('Sudoku'), findsOneWidget);
+      expect(find.text('Cellbirch Sudoku'), findsOneWidget);
       expect(find.text('Continue'), findsNothing);
       await tester.tap(find.text('Normal'));
+      await tester.tap(find.byKey(const ValueKey('new-game-play')));
       expect(chosen, SudokuDifficulty.medium);
-      await tester.tap(find.text('Privacy policy'));
-      expect(privacy, 1);
 
       await tester.pumpWidget(app(true));
       await tester.tap(find.text('Continue'));
@@ -39,9 +37,7 @@ void main() {
     },
   );
 
-  testWidgets('entry controls remain reachable with large text', (
-    tester,
-  ) async {
+  testWidgets('home controls remain reachable with large text', (tester) async {
     tester.view.physicalSize = const Size(320, 345);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -56,11 +52,10 @@ void main() {
           child: child!,
         ),
         home: Scaffold(
-          body: EntryScreen(
+          body: _home(
             canContinue: true,
             onContinue: () {},
-            onChooseDifficulty: (value) => chosen = value,
-            onShowPrivacy: () {},
+            onPlay: (value) => chosen = value,
           ),
         ),
       ),
@@ -68,6 +63,9 @@ void main() {
 
     await tester.ensureVisible(find.text('Hard'));
     await tester.tap(find.text('Hard'));
+    final play = find.byKey(const ValueKey('new-game-play'));
+    await tester.ensureVisible(play);
+    await tester.tap(play);
     expect(chosen, SudokuDifficulty.hard);
     expect(tester.takeException(), isNull);
   });
@@ -107,48 +105,27 @@ void main() {
     expect(reset, 1);
   });
 
-  testWidgets('difficulty dialog applies a tier and cancel returns null', (
-    tester,
-  ) async {
-    SudokuDifficulty? chosen = SudokuDifficulty.hard;
-    await tester.pumpWidget(
-      _dialogApp((context) async {
-        chosen = await showDifficultyDialog(context, anchorPoint: Offset.zero);
-      }),
-    );
-    await _openDialog(tester);
-    await tester.tap(find.text('Normal'));
-    await tester.pumpAndSettle();
-    expect(chosen, SudokuDifficulty.medium);
-
-    await _openDialog(tester);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(chosen, isNull);
-  });
-
   testWidgets('updated discard confirmation demands another explicit choice', (
     tester,
   ) async {
     bool? accepted;
     await tester.pumpWidget(
       _dialogApp((context) async {
-        accepted = await showDiscardDialog(context, updated: true);
+        accepted = await showStitchDiscardDialog(
+          context,
+          currentLevel: 'Normal · #084',
+          updated: true,
+        );
       }),
     );
     await _openDialog(tester);
-    expect(
-      find.text(
-        'Your progress changed. Starting a new puzzle will discard your latest progress.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Your progress changed.'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(accepted, isNot(true));
 
     await _openDialog(tester);
-    await tester.tap(find.text('Start new puzzle'));
+    await tester.tap(find.text('Start New'));
     await tester.pumpAndSettle();
     expect(accepted, isTrue);
   });
@@ -226,6 +203,24 @@ void main() {
     );
   });
 }
+
+Widget _home({
+  required bool canContinue,
+  required VoidCallback onContinue,
+  required ValueChanged<SudokuDifficulty> onPlay,
+}) => StitchHomeScreen(
+  canContinue: canContinue,
+  currentLevel: 'Normal · #084',
+  currentTime: '04:52',
+  currentFill: 35,
+  completedDays: const {},
+  currentDaily: null,
+  onContinue: onContinue,
+  onPlay: onPlay,
+  onDaily: (_) {},
+  onStats: () {},
+  onSettings: () {},
+);
 
 Widget _dialogApp(
   Future<void> Function(BuildContext) open, {

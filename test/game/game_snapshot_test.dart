@@ -28,6 +28,62 @@ void main() {
     v2 = '2|puzzle-001|$_board|$notes|$_boardHash|$_historyHash|$_moves';
   });
 
+  test('a restored digit edit undoes its automatic peer note removals', () {
+    final noted = catalog
+        .newGame()
+        .input(1, 4, noteMode: true)
+        .input(1, 9, noteMode: true)
+        .input(9, 4, noteMode: true)
+        .input(30, 4, noteMode: true);
+    final entered = noted.input(0, 4, noteMode: false, clearPeerNotes: true);
+    expect(entered.notes[1], 1 << 9);
+    expect(entered.notes[9], 0);
+    expect(entered.notes[30], 1 << 4);
+    expect(entered.undo(), noted);
+    expect(decodeGame(encodeGame(entered), catalog)!.undo(), noted);
+  });
+
+  test('history trimming preserves or removes entire grouped edits', () {
+    final noted = catalog.newGame().input(1, 4, noteMode: true);
+    var game = noted.input(0, 4, noteMode: false, clearPeerNotes: true);
+    for (var index = 0; index < sudokuHistoryLimit - 3; index++) {
+      game = game.input(0, index.isEven ? 5 : 6, noteMode: false);
+    }
+    game = game.input(0, 7, noteMode: false);
+    var restored = decodeGame(encodeGame(game), catalog)!;
+    expect(restored, game);
+    while (restored.history.length > 2) {
+      restored = restored.undo();
+    }
+    expect(restored.undo(), noted.copyWith(history: []));
+
+    final trimmed = game.input(0, 8, noteMode: false);
+    expect(trimmed.history.length, sudokuHistoryLimit - 1);
+    expect(decodeGame(encodeGame(trimmed), catalog), trimmed);
+  });
+
+  test('invalid grouped records preserve the board and discard history', () {
+    final entered = catalog
+        .newGame()
+        .input(1, 4, noteMode: true)
+        .input(0, 4, noteMode: false, clearPeerNotes: true);
+    const digit = SudokuMove(0, 0, 0, groupSize: 2);
+    final expected = entered.copyWith(history: [], historyWasDamaged: true);
+    for (final records in [
+      [digit],
+      [const SudokuMove(30, 0, 16), digit],
+      [const SudokuMove(1, 0, 32), digit],
+      [
+        const SudokuMove(1, 0, 16),
+        const SudokuMove(1, 0, 16),
+        const SudokuMove(0, 0, 0, groupSize: 3),
+      ],
+    ]) {
+      final malformed = entered.copyWith(history: records);
+      expect(decodeGame(encodeGame(malformed), catalog), expected);
+    }
+  });
+
   test('reads the Kotlin v1 fixture and produces the exact v2 bytes', () {
     final restored = decodeGame(v1, catalog)!;
     expect(restored.values[0], 4);

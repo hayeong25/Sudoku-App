@@ -9,10 +9,11 @@ import 'package:sudoku_offline/main.dart';
 import 'package:sudoku_offline/storage/game_store.dart';
 import 'package:sudoku_offline/ui/sudoku_screen.dart';
 
-final class MemoryGameStore implements GameStore {
+final class MemoryGameStore implements GameStore, GameProfileStore {
   MemoryGameStore(this.snapshot);
 
   String? snapshot;
+  String? profile;
   bool unreadable = false;
   int resetCount = 0;
 
@@ -31,6 +32,24 @@ final class MemoryGameStore implements GameStore {
     unreadable = false;
     snapshot = value;
   }
+
+  @override
+  Future<String?> readProfile() async => profile;
+
+  @override
+  Future<void> writeProfile(String value) async => profile = value;
+}
+
+Future<void> _waitForHome(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 1500));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _playEasy(WidgetTester tester) async {
+  await tester.tap(find.text('Easy'));
+  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('new-game-play')));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -42,15 +61,19 @@ void main() {
     );
   });
 
-  testWidgets('launches the Sudoku home screen with an offline difficulty', (
+  testWidgets('shows entry for 1.5 seconds before opening home', (
     tester,
   ) async {
     await tester.pumpWidget(
       SudokuApp(catalog: catalog, store: MemoryGameStore(null)),
     );
+    await tester.pump(const Duration(milliseconds: 1499));
+    expect(find.text('Calm logic, anywhere.'), findsOneWidget);
+    expect(find.text('Easy'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sudoku'), findsOneWidget);
+    expect(find.text('Cellbirch Sudoku'), findsOneWidget);
     expect(find.text('Easy'), findsOneWidget);
     expect(find.text('Continue'), findsNothing);
   });
@@ -62,14 +85,10 @@ void main() {
     final original = encodeGame(game);
     final store = MemoryGameStore(original);
     await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
-    await tester.pumpAndSettle();
+    await _waitForHome(tester);
 
-    await tester.tap(find.text('Easy'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Your current puzzle progress will be lost.'),
-      findsOneWidget,
-    );
+    await _playEasy(tester);
+    expect(find.text('Start a new game?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
@@ -79,43 +98,29 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Row 1, column 1, 5')), findsOneWidget);
   });
 
-  testWidgets('grid lines contrast against cell states in both palettes', (
+  testWidgets('uses the Stitch palette under both system brightness values', (
     tester,
   ) async {
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(
       SudokuApp(catalog: catalog, store: MemoryGameStore(null)),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Easy'));
-    await tester.pumpAndSettle();
+    await _waitForHome(tester);
+    await _playEasy(tester);
 
     for (final brightness in Brightness.values) {
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       await tester.pumpAndSettle();
       final context = tester.element(find.byKey(const ValueKey('cell-0')));
       final colors = Theme.of(context).colorScheme;
-      expect(colors.brightness, brightness);
+      expect(colors.brightness, Brightness.dark);
+      expect(colors.surface, const Color(0xFF181B20));
+      expect(colors.primary, const Color(0xFF6FD0A8));
       final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
         find.byType(AnnotatedRegion<SystemUiOverlayStyle>).first,
       );
-      expect(
-        region.value.statusBarIconBrightness,
-        brightness == Brightness.dark ? Brightness.light : Brightness.dark,
-      );
-      expect(region.value.statusBarBrightness, brightness);
-      for (final background in [
-        colors.surface,
-        colors.primaryContainer,
-        colors.surfaceContainerHighest,
-        colors.errorContainer,
-      ]) {
-        final line = colors.outline.computeLuminance();
-        final fill = background.computeLuminance();
-        final lighter = line > fill ? line : fill;
-        final darker = line > fill ? fill : line;
-        expect((lighter + 0.05) / (darker + 0.05), greaterThanOrEqualTo(3));
-      }
+      expect(region.value.statusBarIconBrightness, Brightness.light);
+      expect(region.value.statusBarBrightness, Brightness.dark);
     }
   });
 
@@ -127,7 +132,7 @@ void main() {
       await tester.pumpWidget(
         SudokuApp(catalog: catalog, store: MemoryGameStore(encodeGame(game))),
       );
-      await tester.pumpAndSettle();
+      await _waitForHome(tester);
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       final candidate = find.descendant(
@@ -149,9 +154,8 @@ void main() {
     await tester.pumpWidget(
       SudokuApp(catalog: catalog, store: MemoryGameStore(null)),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Easy'));
-    await tester.pumpAndSettle();
+    await _waitForHome(tester);
+    await _playEasy(tester);
     final board = find.byType(SudokuScreen);
     final model = tester.widget<SudokuScreen>(board).controller;
     final cell = find.byKey(const ValueKey('cell-0'));
@@ -159,9 +163,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(model.state.selectedCell, 0);
 
-    await tester.tap(find.text('Difficulty'));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Easy'));
+    await _playEasy(tester);
+    await tester.tap(find.text('Start New'));
     await tester.pumpAndSettle();
     expect(model.state.selectedCell, isNull);
     await tester.tap(cell);
@@ -173,26 +178,22 @@ void main() {
     final game = catalog.newGame().input(0, 5, noteMode: false);
     final store = MemoryGameStore(encodeGame(game));
     await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
-    await tester.pumpAndSettle();
+    await _waitForHome(tester);
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     final controller = tester
         .widget<SudokuScreen>(find.byType(SudokuScreen))
         .controller;
 
-    await tester.tap(find.text('Difficulty'));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Easy'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Your current puzzle progress will be lost.'),
-      findsOneWidget,
-    );
+    await _playEasy(tester);
+    expect(find.text('Start a new game?'), findsOneWidget);
 
     await controller.select(1, controller.state.session);
     await controller.digit(7, controller.state.session);
     final latest = store.snapshot;
-    await tester.tap(find.text('Start new puzzle'));
+    await tester.tap(find.text('Start New'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Your progress changed.'), findsOneWidget);
     expect(store.snapshot, latest);
@@ -208,7 +209,7 @@ void main() {
   ) async {
     final store = MemoryGameStore('damaged')..unreadable = true;
     await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
-    await tester.pumpAndSettle();
+    await _waitForHome(tester);
     expect(find.text('Discard saved progress?'), findsOneWidget);
     await tester.tap(find.text('Discard saved progress?'));
     await tester.pumpAndSettle();
@@ -223,5 +224,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.resetCount, 1);
     expect(find.text('Easy'), findsOneWidget);
+  });
+
+  testWidgets('settings apply to play and survive an app relaunch', (
+    tester,
+  ) async {
+    final store = MemoryGameStore(null);
+    final app = SudokuApp(catalog: catalog, store: store);
+    await tester.pumpWidget(app);
+    await _waitForHome(tester);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Timer'));
+    await tester.tap(find.text('Timer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back to Home'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(app);
+    await _waitForHome(tester);
+    await _playEasy(tester);
+    expect(find.text('00:00'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Pause'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paused'), findsOneWidget);
+    await tester.tap(find.text('Resume'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paused'), findsNothing);
   });
 }

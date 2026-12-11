@@ -1,21 +1,25 @@
 const sudokuHistoryLimit = 200;
+const sudokuMoveGroupLimit = 21;
 
 final class SudokuMove {
-  const SudokuMove(this.cell, this.value, this.notes);
+  const SudokuMove(this.cell, this.value, this.notes, {this.groupSize = 1});
 
   final int cell;
   final int value;
   final int notes;
+  // The last record of a grouped edit counts itself and its preceding peers.
+  final int groupSize;
 
   @override
   bool operator ==(Object other) =>
       other is SudokuMove &&
       cell == other.cell &&
       value == other.value &&
-      notes == other.notes;
+      notes == other.notes &&
+      groupSize == other.groupSize;
 
   @override
-  int get hashCode => Object.hash(cell, value, notes);
+  int get hashCode => Object.hash(cell, value, notes, groupSize);
 }
 
 final class SudokuGame {
@@ -63,6 +67,11 @@ final class SudokuGame {
     ],
   ];
 
+  static bool sharesUnit(int first, int second) =>
+      first ~/ 9 == second ~/ 9 ||
+      first % 9 == second % 9 ||
+      (first ~/ 27 == second ~/ 27 && first % 9 ~/ 3 == second % 9 ~/ 3);
+
   Set<int> get conflicts {
     final conflicts = <int>{};
     for (final unit in _units) {
@@ -88,9 +97,16 @@ final class SudokuGame {
       !_sameItems(values, givens) ||
       notes.any((note) => note != 0);
 
-  SudokuGame input(int cell, int digit, {required bool noteMode}) {
+  SudokuGame input(
+    int cell,
+    int digit, {
+    required bool noteMode,
+    bool clearPeerNotes = false,
+  }) {
     if (!_canEdit(cell) || digit < 1 || digit > 9) return this;
-    if (!noteMode) return _edit(cell, digit, 0);
+    if (!noteMode) {
+      return _edit(cell, digit, 0, clearPeerNotes: clearPeerNotes);
+    }
     if (values[cell] != 0) return this;
     return _edit(cell, 0, notes[cell] ^ (1 << digit));
   }
@@ -99,13 +115,55 @@ final class SudokuGame {
 
   SudokuGame undo() {
     if (history.isEmpty) return this;
-    final move = history.last;
-    return _withCell(
-      move.cell,
-      move.value,
-      move.notes,
-      history.sublist(0, history.length - 1),
+    final start = history.length - history.last.groupSize;
+    final previousValues = values.toList();
+    final previousNotes = notes.toList();
+    for (var index = history.length - 1; index >= start; index--) {
+      final move = history[index];
+      previousValues[move.cell] = move.value;
+      previousNotes[move.cell] = move.notes;
+    }
+    return copyWith(
+      values: previousValues,
+      notes: previousNotes,
+      history: history.sublist(0, start),
     );
+  }
+
+  List<int>? solve() {
+    final board = givens.toList();
+
+    bool fill() {
+      var next = -1;
+      var options = <int>[];
+      for (var cell = 0; cell < board.length; cell++) {
+        if (board[cell] != 0) continue;
+        final used = {
+          for (final unit in _units)
+            if (unit.contains(cell))
+              for (final peer in unit) board[peer],
+        };
+        final available = [
+          for (var digit = 1; digit <= 9; digit++)
+            if (!used.contains(digit)) digit,
+        ];
+        if (available.isEmpty) return false;
+        if (next == -1 || available.length < options.length) {
+          next = cell;
+          options = available;
+          if (options.length == 1) break;
+        }
+      }
+      if (next == -1) return true;
+      for (final digit in options) {
+        board[next] = digit;
+        if (fill()) return true;
+      }
+      board[next] = 0;
+      return false;
+    }
+
+    return fill() ? board : null;
   }
 
   SudokuGame copyWith({
@@ -125,26 +183,43 @@ final class SudokuGame {
   bool _canEdit(int cell) =>
       cell >= 0 && cell < givens.length && givens[cell] == 0 && !isComplete;
 
-  SudokuGame _edit(int cell, int value, int noteMask) {
-    if (values[cell] == value && notes[cell] == noteMask) return this;
-    final drop = history.length - sudokuHistoryLimit + 1;
-    final updatedHistory = [
-      ...(drop > 0 ? history.skip(drop) : history),
-      SudokuMove(cell, values[cell], notes[cell]),
-    ];
-    return _withCell(cell, value, noteMask, updatedHistory);
-  }
-
-  SudokuGame _withCell(
+  SudokuGame _edit(
     int cell,
     int value,
-    int noteMask,
-    List<SudokuMove> updatedHistory,
-  ) => copyWith(
-    values: List.of(values)..[cell] = value,
-    notes: List.of(notes)..[cell] = noteMask,
-    history: updatedHistory,
-  );
+    int noteMask, {
+    bool clearPeerNotes = false,
+  }) {
+    if (values[cell] == value && notes[cell] == noteMask) return this;
+    final nextNotes = notes.toList()..[cell] = noteMask;
+    final moves = <SudokuMove>[];
+    if (clearPeerNotes) {
+      final bit = 1 << value;
+      for (var peer = 0; peer < notes.length; peer++) {
+        if (peer != cell && notes[peer] & bit != 0 && sharesUnit(cell, peer)) {
+          moves.add(SudokuMove(peer, 0, notes[peer]));
+          nextNotes[peer] &= ~bit;
+        }
+      }
+    }
+    moves.add(
+      SudokuMove(cell, values[cell], notes[cell], groupSize: moves.length + 1),
+    );
+    final minimumStart = history.length + moves.length - sudokuHistoryLimit;
+    var start = 0;
+    if (minimumStart > 0) {
+      start = history.length;
+      while (start > minimumStart) {
+        final groupStart = start - history[start - 1].groupSize;
+        if (groupStart < minimumStart) break;
+        start = groupStart;
+      }
+    }
+    return copyWith(
+      values: values.toList()..[cell] = value,
+      notes: nextNotes,
+      history: [...history.skip(start), ...moves],
+    );
+  }
 
   @override
   bool operator ==(Object other) =>

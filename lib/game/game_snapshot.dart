@@ -16,7 +16,10 @@ String encodeGame(SudokuGame game) {
     game.notes.join(','),
   ].join('|');
   final history = game.history
-      .map((move) => '${move.cell}:${move.value}:${move.notes}')
+      .map((move) {
+        final record = '${move.cell}:${move.value}:${move.notes}';
+        return move.groupSize == 1 ? record : '$record:${move.groupSize}';
+      })
       .join(',');
   return '$board|${_checksum(board)}|${_checksum('$board|$history')}|$history';
 }
@@ -100,39 +103,68 @@ List<SudokuMove>? _decodeHistory(
   final history = <SudokuMove>[];
   for (final record in records) {
     final fields = record.split(':');
-    if (fields.length != 3) return null;
+    final grouped = fields.length == 4 && !verifyLegacyStart;
+    if (fields.length != 3 && !grouped) return null;
     final cell = _parseInt(fields[0]);
     final value = _parseInt(fields[1]);
     final notes = _parseInt(fields[2]);
+    final groupSize = grouped ? _parseInt(fields[3]) : 1;
     if (cell == null ||
         cell < 0 ||
         cell >= game.givens.length ||
         game.givens[cell] != 0 ||
         value == null ||
         notes == null ||
+        groupSize == null ||
+        (grouped && (groupSize < 2 || groupSize > sudokuMoveGroupLimit)) ||
         !_validCellState(value, notes)) {
       return null;
     }
-    history.add(SudokuMove(cell, value, notes));
+    history.add(SudokuMove(cell, value, notes, groupSize: groupSize));
   }
 
   final values = game.values.toList();
   final notes = game.notes.toList();
-  for (final move in history.reversed) {
-    final value = values[move.cell];
-    final note = notes[move.cell];
-    if (note == move.notes && value == move.value) return null;
-    if (note != 0) {
-      final changed = note ^ move.notes;
-      if (move.value != 0 || changed == 0 || changed & (changed - 1) != 0) {
-        return null;
+  for (var end = history.length; end > 0;) {
+    final last = history[end - 1];
+    final start = end - last.groupSize;
+    if (start < 0) return null;
+    if (last.groupSize > 1) {
+      final digit = values[last.cell];
+      if (digit == 0 || digit == last.value) return null;
+      final bit = 1 << digit;
+      final seen = {last.cell};
+      for (var index = start; index < end - 1; index++) {
+        final peer = history[index];
+        if (peer.groupSize != 1 ||
+            !seen.add(peer.cell) ||
+            !SudokuGame.sharesUnit(last.cell, peer.cell) ||
+            peer.value != 0 ||
+            values[peer.cell] != 0 ||
+            peer.notes & bit == 0 ||
+            peer.notes & ~bit != notes[peer.cell]) {
+          return null;
+        }
       }
     }
-    values[move.cell] = move.value;
-    notes[move.cell] = move.notes;
+    for (var index = end - 1; index >= start; index--) {
+      final move = history[index];
+      final value = values[move.cell];
+      final note = notes[move.cell];
+      if (note == move.notes && value == move.value) return null;
+      if (note != 0) {
+        final changed = note ^ move.notes;
+        if (move.value != 0 || changed == 0 || changed & (changed - 1) != 0) {
+          return null;
+        }
+      }
+      values[move.cell] = move.value;
+      notes[move.cell] = move.notes;
+    }
     if (!values.contains(0) && game.copyWith(values: values).isComplete) {
       return null;
     }
+    end = start;
   }
   if (verifyLegacyStart && history.length < sudokuHistoryLimit) {
     for (var cell = 0; cell < values.length; cell++) {

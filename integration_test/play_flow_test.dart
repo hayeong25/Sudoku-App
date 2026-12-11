@@ -20,6 +20,11 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _waitForHome(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 1500));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _expectStored(WidgetTester tester, SudokuGame state) async {
   final expected = encodeGame(state);
   final timeout = Stopwatch()..start();
@@ -58,10 +63,11 @@ void main() {
         }
       }
       expect(game.values.take(3), [0, 0, 0]);
+      await _store.writeProfile('{}');
       await _store.resetSnapshot(encodeGame(game));
 
       await tester.pumpWidget(const SudokuApp());
-      await tester.pumpAndSettle();
+      await _waitForHome(tester);
       await _tap(tester, find.text('Continue'));
 
       await _tap(tester, _cell(0));
@@ -80,7 +86,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SudokuApp());
-      await tester.pumpAndSettle();
+      await _waitForHome(tester);
       await _tap(tester, find.text('Continue'));
       expect(find.bySemanticsLabel('Row 1, column 1, 4'), findsOneWidget);
       expect(find.bySemanticsLabel('Row 1, column 2, notes 5'), findsOneWidget);
@@ -101,9 +107,14 @@ void main() {
       game = game.input(2, 1, noteMode: false);
       await _expectStored(tester, game);
       expect(game.values.join(), _solution);
-      expect(find.text('Puzzle complete'), findsOneWidget);
-      await _tap(tester, find.byTooltip('Back'));
+      expect(find.text('Puzzle Cleared'), findsOneWidget);
+      await _tap(tester, find.text('View Result'));
+      expect(find.text('Next Puzzle'), findsOneWidget);
+      await _tap(tester, find.text('Home'));
       expect(find.text('Continue'), findsNothing);
+      await _tap(tester, find.byTooltip('Stats'));
+      expect(find.text('BEST TIME'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^\d{2}:\d{2}$')), findsOneWidget);
     } finally {
       semantics.dispose();
     }

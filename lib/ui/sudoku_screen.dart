@@ -6,21 +6,63 @@ import 'package:material_ui/material_ui.dart';
 import '../game/game_controller.dart';
 import '../game/sudoku_game.dart';
 
+const _surface = Color(0xFF181B20);
+const _surfaceLow = Color(0xFF1E2228);
+const _surfaceContainer = Color(0xFF232830);
+const _surfaceHigh = Color(0xFF2B313B);
+const _outline = Color(0xFF323844);
+const _ink = Color(0xFFEAE7DF);
+const _muted = Color(0xFFA6ABB4);
+const _mint = Color(0xFF6FD0A8);
+const _onMint = Color(0xFF111B16);
+const _mintContainer = Color(0xFF1F3B2F);
+const _onMintContainer = Color(0xFFA8E8CD);
+const _error = Color(0xFFE87C75);
+const _display = 'Unbounded';
+const _body = 'Noto Sans KR';
+const _mono = 'JetBrains Mono';
+
 class SudokuScreen extends StatelessWidget {
   const SudokuScreen({
     required this.state,
     required this.controller,
-    required this.onChooseDifficulty,
-    required this.onShowPrivacy,
     required this.onBack,
+    this.levelLabel,
+    this.puzzleLabel,
+    this.elapsed = '00:00',
+    this.mistakes = 0,
+    this.hints = 2,
+    this.paused = false,
+    this.showTimer = true,
+    this.highlightSame = true,
+    this.autoCheck = true,
+    this.wrongCells = const {},
+    this.onPause,
+    this.onResume,
+    this.onHint,
+    this.onRetry,
+    this.onViewResult,
     super.key,
   });
 
   final SudokuState state;
   final GameController controller;
-  final VoidCallback onChooseDifficulty;
-  final VoidCallback onShowPrivacy;
   final VoidCallback onBack;
+  final String? levelLabel;
+  final String? puzzleLabel;
+  final String elapsed;
+  final int mistakes;
+  final int hints;
+  final bool paused;
+  final bool showTimer;
+  final bool highlightSame;
+  final bool autoCheck;
+  final Set<int> wrongCells;
+  final VoidCallback? onPause;
+  final VoidCallback? onResume;
+  final VoidCallback? onHint;
+  final VoidCallback? onRetry;
+  final VoidCallback? onViewResult;
 
   @override
   Widget build(BuildContext context) {
@@ -28,136 +70,414 @@ class SudokuScreen extends StatelessWidget {
     if (game == null) return const SizedBox.shrink();
 
     final selected = state.selectedCell;
-    final conflicts = game.conflicts;
-    final complete = !game.values.contains(0) && conflicts.isEmpty;
+    final conflicts = autoCheck ? game.conflicts : const <int>{};
+    final wrong = autoCheck ? wrongCells : const <int>{};
+    final failed = mistakes >= 3;
+    final blocked = game.isComplete || failed || paused;
     final notes = selected == null ? 0 : game.notes[selected];
-    final colors = Theme.of(context).colorScheme;
+    final editable = !blocked && selected != null && game.givens[selected] == 0;
+    final id = game.puzzleId.split('-');
+    final level =
+        levelLabel ??
+        switch (id.first) {
+          'easy' => 'Easy',
+          'medium' => 'Normal',
+          'hard' => 'Hard',
+          _ => 'Classic',
+        };
+    final number = puzzleLabel ?? (id.length > 1 ? '#${id.last}' : '');
+    final used = List<int>.filled(10, 0);
+    for (var index = 0; index < game.values.length; index++) {
+      if (!wrong.contains(index) && !conflicts.contains(index)) {
+        used[game.values[index]]++;
+      }
+    }
+    void enterDigit(int digit) => controller.digit(digit, state.session);
+    void erase() => controller.erase(state.session);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth <= 24) return const SizedBox.shrink();
-        final wide = constraints.maxWidth >= 560;
-        final contentWidth = math.min(constraints.maxWidth - 24, 760.0);
-        final keysWidth = wide
-            ? math.min(contentWidth * .36, 250.0)
-            : contentWidth;
-        final boardWidth = wide
-            ? math.min(
-                math.min(contentWidth - keysWidth - 16, 470.0),
-                math.max(144.0, constraints.maxHeight - 84),
-              )
-            : math.min(contentWidth, 470.0);
-        final board = SizedBox(
-          width: boardWidth,
-          height: boardWidth,
-          child: _Board(
-            game: game,
-            selected: selected,
-            conflicts: conflicts,
-            complete: complete,
-            onSelect: (cell) => controller.select(cell, state.session),
-            onDigit: (digit) => controller.digit(digit, state.session),
-            onErase: () => controller.erase(state.session),
+    final board = Column(
+      children: [
+        AspectRatio(
+          aspectRatio: 1,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ExcludeFocus(
+                excluding: blocked,
+                child: ExcludeSemantics(
+                  excluding: blocked,
+                  child: Semantics(
+                    label: 'Sudoku Board',
+                    container: true,
+                    explicitChildNodes: true,
+                    child: _Board(
+                      game: game,
+                      selected: selected,
+                      conflicts: conflicts,
+                      wrong: wrong,
+                      highlightSame: highlightSame,
+                      blocked: blocked,
+                      onSelect: (cell) =>
+                          controller.select(cell, state.session),
+                      onDigit: enterDigit,
+                      onErase: erase,
+                    ),
+                  ),
+                ),
+              ),
+              if (blocked) _overlay(game.isComplete),
+            ],
           ),
-        );
-        final editable =
-            selected != null && game.givens[selected] == 0 && !complete;
-        final keys = SizedBox(
-          width: keysWidth,
-          child: _Keypad(
+        ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Semantics(
+            liveRegion: true,
+            label: 'Mistakes',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.close, size: 14, color: _mint),
+                const SizedBox(width: 4),
+                Text(
+                  '$mistakes/3',
+                  style: const TextStyle(
+                    fontFamily: _mono,
+                    fontSize: 12,
+                    height: 16 / 12,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: .2,
+                    color: _mint,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (!blocked && conflicts.isNotEmpty)
+          Semantics(
+            liveRegion: true,
+            child: const Text(
+              'Underlined numbers repeat',
+              style: TextStyle(color: _error),
+            ),
+          ),
+        if (!blocked && notes != 0)
+          Text('notes ${_noteDigits(notes).join(', ')}'),
+        if (game.historyWasDamaged)
+          Semantics(
+            liveRegion: true,
+            child: const Text(
+              'Your puzzle was restored. Undo history was cleared '
+              'because it could not be verified.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+      ],
+    );
+
+    return ColoredBox(
+      color: _surface,
+      child: LayoutBuilder(
+        builder: (context, limits) {
+          if (limits.maxWidth <= 34) return const SizedBox.shrink();
+          final wide = limits.maxWidth >= 560 && limits.maxHeight < 660;
+          final width = math.min(limits.maxWidth, wide ? 760.0 : 448.0);
+          final keypad = _Keypad(
             wide: wide,
             noteMode: state.noteMode,
-            canEnter:
-                editable && (!state.noteMode || game.values[selected] == 0),
-            canErase: editable && (game.values[selected] != 0 || notes != 0),
-            canUndo: game.history.isNotEmpty,
-            onDigit: (digit) => controller.digit(digit, state.session),
-            onNotes: () => controller.toggleNotes(state.session),
-            onErase: () => controller.erase(state.session),
-            onUndo: () => controller.undo(state.session),
-          ),
-        );
-
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(12),
-          child: Center(
-            child: SizedBox(
-              width: contentWidth,
-              child: Column(
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
+            hints: hints,
+            selectedDigit: selected == null ? 0 : game.values[selected],
+            used: used,
+            onDigit: editable && (!state.noteMode || game.values[selected] == 0)
+                ? enterDigit
+                : null,
+            onNotes: blocked
+                ? null
+                : () => controller.toggleNotes(state.session),
+            onErase: editable && (game.values[selected] != 0 || notes != 0)
+                ? erase
+                : null,
+            onUndo: !blocked && game.history.isNotEmpty
+                ? () => controller.undo(state.session)
+                : null,
+            onHint: !blocked && hints > 0 ? onHint : null,
+          );
+          return Center(
+            child: Container(
+              width: width,
+              decoration: const BoxDecoration(
+                border: Border.symmetric(vertical: BorderSide(color: _outline)),
+              ),
+              child: Material(
+                color: _surface,
+                child: DefaultTextStyle(
+                  style: const TextStyle(fontFamily: _body, color: _ink),
+                  child: Column(
                     children: [
-                      IconButton(
-                        tooltip: 'Back',
-                        onPressed: onBack,
-                        icon: const Icon(Icons.arrow_back),
+                      _header(
+                        context,
+                        number.isEmpty ? level : '$level · $number',
+                        canPause: !failed && !game.isComplete,
                       ),
-                      OutlinedButton(
-                        onPressed: onChooseDifficulty,
-                        child: const Text('Difficulty'),
-                      ),
-                      TextButton(
-                        onPressed: onShowPrivacy,
-                        child: const Text('Privacy policy'),
-                      ),
-                    ],
-                  ),
-                  if (complete || conflicts.isNotEmpty)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        complete
-                            ? 'Puzzle complete'
-                            : 'Underlined numbers repeat',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: complete
-                              ? colors.onSurfaceVariant
-                              : colors.error,
+                      Expanded(
+                        child: _PlayBody(
+                          wide: wide,
+                          board: board,
+                          keypad: keypad,
                         ),
                       ),
-                    ),
-                  if (notes != 0)
-                    Text('notes ${_noteDigits(notes).join(', ')}'),
-                  if (game.historyWasDamaged)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        'Your puzzle was restored. Undo history was cleared '
-                        'because it could not be verified.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  Flex(
-                    direction: wide ? Axis.horizontal : Axis.vertical,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      board,
-                      SizedBox(width: wide ? 16 : 0, height: wide ? 0 : 8),
-                      keys,
                     ],
                   ),
-                ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _header(
+    BuildContext context,
+    String title, {
+    required bool canPause,
+  }) => DecoratedBox(
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: _outline)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          _headerButton('Back', Icons.arrow_back, onBack, bordered: true),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                height: 20 / 15,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
-        );
-      },
+          const SizedBox(width: 8),
+          if (showTimer) ...[
+            const Icon(Icons.schedule, size: 14, color: _muted),
+            const SizedBox(width: 4),
+            Text(
+              elapsed,
+              textScaler: MediaQuery.textScalerOf(context)
+                  .clamp(maxScaleFactor: 1.3),
+              maxLines: 1,
+              style: const TextStyle(
+                fontFamily: _mono,
+                fontSize: 13,
+                height: 18 / 13,
+                fontWeight: FontWeight.w500,
+                letterSpacing: .2,
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+          _headerButton(
+            paused && canPause ? 'Resume' : 'Pause',
+            paused && canPause ? Icons.play_arrow : Icons.pause,
+            canPause ? (paused ? onResume : onPause) : null,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _overlay(bool complete) {
+    final failed = !complete && mistakes >= 3;
+    final title = complete
+        ? 'Puzzle Cleared'
+        : failed
+        ? '3 Mistakes'
+        : 'Paused';
+    final icon = complete
+        ? Icons.check_circle_outline
+        : failed
+        ? Icons.error_outline
+        : Icons.pause_circle_outline;
+    final color = failed ? _error : _mint;
+    return ColoredBox(
+      color: _surface.withValues(alpha: .95),
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: !complete && !failed ? _outline : color,
+            width: 2,
+          ),
+        ),
+        padding: const EdgeInsets.all(8),
+        child: Center(
+          child: Semantics(
+            liveRegion: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: color, size: 32),
+                const SizedBox(height: 12),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    height: 24 / 18,
+                    letterSpacing: -.2,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (complete)
+                      _overlayButton(
+                        'View Result',
+                        Icons.emoji_events_outlined,
+                        onViewResult,
+                      )
+                    else if (failed) ...[
+                      _overlayButton('Retry', Icons.refresh, onRetry),
+                      _overlayButton(
+                        'Home',
+                        Icons.home_outlined,
+                        onBack,
+                        primary: false,
+                      ),
+                    ] else
+                      _overlayButton('Resume', Icons.play_arrow, onResume),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
+
+class _PlayBody extends StatelessWidget {
+  const _PlayBody({
+    required this.wide,
+    required this.board,
+    required this.keypad,
+  });
+
+  final bool wide;
+  final Widget board;
+  final Widget keypad;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, limits) {
+      final contentWidth = limits.maxWidth - 32;
+      final keypadWidth = wide
+          ? math.min(contentWidth * .40, 288.0)
+          : contentWidth;
+      final boardWidth = wide
+          ? math.min(
+              contentWidth - keypadWidth - 16,
+              math.max(144.0, limits.maxHeight - 52),
+            )
+          : contentWidth;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: math.max(0, limits.maxHeight - 32),
+          ),
+          child: Flex(
+            direction: wide ? Axis.horizontal : Axis.vertical,
+            mainAxisAlignment: wide
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: wide
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            children: [
+              SizedBox(width: boardWidth, child: board),
+              SizedBox(width: wide ? 16 : 0, height: wide ? 0 : 16),
+              SizedBox(width: keypadWidth, child: keypad),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Widget _headerButton(
+  String label,
+  IconData icon,
+  VoidCallback? action, {
+  bool bordered = false,
+}) => IconButton(
+  tooltip: label,
+  onPressed: action,
+  icon: Icon(icon, size: 20),
+  style: IconButton.styleFrom(
+    foregroundColor: _ink,
+    disabledForegroundColor: _ink,
+    backgroundColor: bordered ? _surfaceContainer : Colors.transparent,
+    side: bordered ? const BorderSide(color: _outline) : null,
+    fixedSize: const Size.square(36),
+    minimumSize: Size.zero,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    padding: EdgeInsets.zero,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(2)),
+    ),
+  ),
+);
+
+Widget _overlayButton(
+  String label,
+  IconData icon,
+  VoidCallback? action, {
+  bool primary = true,
+}) => TextButton.icon(
+  onPressed: action,
+  icon: Icon(icon, size: 18),
+  label: Text(label),
+  style: TextButton.styleFrom(
+    foregroundColor: primary ? _onMint : _ink,
+    backgroundColor: primary ? _mint : _surfaceContainer,
+    side: BorderSide(color: primary ? _mint : _outline),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(2)),
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    minimumSize: Size.zero,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    textStyle: const TextStyle(
+      fontFamily: _body,
+      fontSize: 13,
+      height: 18 / 13,
+      fontWeight: FontWeight.w600,
+    ),
+  ),
+);
 
 class _Board extends StatefulWidget {
   const _Board({
     required this.game,
     required this.selected,
     required this.conflicts,
-    required this.complete,
+    required this.wrong,
+    required this.highlightSame,
+    required this.blocked,
     required this.onSelect,
     required this.onDigit,
     required this.onErase,
@@ -166,7 +486,9 @@ class _Board extends StatefulWidget {
   final SudokuGame game;
   final int? selected;
   final Set<int> conflicts;
-  final bool complete;
+  final Set<int> wrong;
+  final bool highlightSame;
+  final bool blocked;
   final ValueChanged<int> onSelect;
   final ValueChanged<int> onDigit;
   final VoidCallback onErase;
@@ -187,7 +509,7 @@ class _BoardState extends State<_Board> {
   }
 
   KeyEventResult _handleKey(int index, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (widget.blocked || event is! KeyDownEvent) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isAltPressed ||
         keyboard.isControlPressed ||
@@ -212,7 +534,7 @@ class _BoardState extends State<_Board> {
     final erase =
         key == LogicalKeyboardKey.backspace || key == LogicalKeyboardKey.delete;
     if (digit == null && !erase) return KeyEventResult.ignored;
-    if (widget.game.givens[index] == 0 && !widget.complete) {
+    if (widget.game.givens[index] == 0) {
       widget.onSelect(index);
       if (digit != null) {
         widget.onDigit(digit);
@@ -224,18 +546,14 @@ class _BoardState extends State<_Board> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: FocusTraversalGroup(
-        policy: ReadingOrderTraversalPolicy(),
-        child: CustomPaint(
-          foregroundPainter: _GridPainter(
-            colors.outline,
-            colors.onSurfaceVariant,
-          ),
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: FocusTraversalGroup(
+      policy: ReadingOrderTraversalPolicy(),
+      child: CustomPaint(
+        foregroundPainter: const _GridPainter(),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
           child: Column(
             children: [
               for (var row = 0; row < 9; row++)
@@ -243,7 +561,7 @@ class _BoardState extends State<_Board> {
                   child: Row(
                     children: [
                       for (var column = 0; column < 9; column++)
-                        Expanded(child: _cell(row * 9 + column, colors)),
+                        Expanded(child: _cell(row * 9 + column)),
                     ],
                   ),
                 ),
@@ -251,39 +569,48 @@ class _BoardState extends State<_Board> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 
-  Widget _cell(int index, ColorScheme colors) {
+  Widget _cell(int index) {
     final value = widget.game.values[index];
     final given = widget.game.givens[index] != 0;
     final notes = widget.game.notes[index];
     final selected = widget.selected == index;
     final conflict = widget.conflicts.contains(index);
+    final wrong = widget.wrong.contains(index);
     final current = widget.selected;
     final related =
         current != null &&
-        (current ~/ 9 == index ~/ 9 || current % 9 == index % 9);
+        (current ~/ 9 == index ~/ 9 ||
+            current % 9 == index % 9 ||
+            (current ~/ 27 == index ~/ 27 &&
+                current % 9 ~/ 3 == index % 9 ~/ 3));
+    final match =
+        widget.highlightSame &&
+        current != null &&
+        value != 0 &&
+        value == widget.game.values[current];
     final description = switch ((given, value, notes)) {
       (true, _, _) => 'given $value',
       (_, > 0, _) => '$value',
       (_, _, > 0) => 'notes ${_noteDigits(notes).join(', ')}',
       _ => 'blank',
     };
-    final background = conflict
-        ? colors.errorContainer
-        : selected
-        ? colors.primaryContainer
+    final background = selected
+        ? _mintContainer
         : related
-        ? colors.surfaceContainerHighest
-        : colors.surface;
-    final foreground = conflict
-        ? colors.onErrorContainer
-        : given
-        ? colors.onSurface
+        ? _surfaceHigh
+        : _surfaceLow;
+    final foreground = wrong || conflict
+        ? _error
         : selected
-        ? colors.onPrimaryContainer
-        : colors.primary;
+        ? _onMintContainer
+        : match
+        ? _mint
+        : given
+        ? _ink
+        : _onMintContainer;
 
     void select() {
       widget.onSelect(index);
@@ -294,7 +621,7 @@ class _BoardState extends State<_Board> {
       focusNode: _focus[index],
       includeSemantics: false,
       onFocusChange: (focused) {
-        if (focused) widget.onSelect(index);
+        if (focused && !widget.blocked) widget.onSelect(index);
       },
       onKeyEvent: (_, event) => _handleKey(index, event),
       child: Semantics(
@@ -305,29 +632,26 @@ class _BoardState extends State<_Board> {
         selected: selected,
         label:
             'Row ${index ~/ 9 + 1}, column ${index % 9 + 1}, $description'
-            '${conflict ? ', conflicting number' : ''}',
-        onTap: select,
+            '${conflict
+                ? ', conflicting number'
+                : wrong
+                ? ', incorrect number'
+                : ''}',
+        onTap: widget.blocked ? null : select,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onTap: select,
+          onTap: widget.blocked ? null : select,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: background,
-              border: selected
-                  ? Border.all(
-                      color: conflict ? colors.error : colors.primary,
-                      width: 2,
-                    )
-                  : null,
+              border: selected ? Border.all(color: _mint, width: 2) : null,
             ),
             child: LayoutBuilder(
               builder: (context, limits) {
                 final side = math.min(limits.maxHeight, limits.maxWidth);
                 final scaler = MediaQuery.textScalerOf(context);
-                final size = scaler
-                    .scale(side * .57)
-                    .clamp(side * .48, side * .72);
+                final size = math.min(scaler.scale(18), side * .66);
                 return Stack(
                   fit: StackFit.expand,
                   children: [
@@ -338,22 +662,22 @@ class _BoardState extends State<_Board> {
                           textScaler: TextScaler.noScaling,
                           style: TextStyle(
                             color: foreground,
-                            fontSize: size.toDouble(),
+                            fontFamily: _display,
+                            fontSize: size,
                             height: 1,
-                            fontWeight: given
-                                ? FontWeight.bold
-                                : FontWeight.w500,
+                            letterSpacing: -.2,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       )
                     else if (notes != 0)
-                      _Candidates(
-                        mask: notes,
-                        color: foreground,
-                        fontSize: scaler
-                            .scale(side * .8 / 3)
-                            .clamp(side * .75 / 3, side * .98 / 3)
-                            .toDouble(),
+                      Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: _Candidates(
+                          mask: notes,
+                          color: selected ? _onMintContainer : _muted,
+                          fontSize: math.min(scaler.scale(12), (side - 4) / 3),
+                        ),
                       ),
                     if (conflict)
                       Align(
@@ -404,6 +728,8 @@ class _Candidates extends StatelessWidget {
                             textScaler: TextScaler.noScaling,
                             style: TextStyle(
                               color: color,
+                              fontFamily: _mono,
+                              fontWeight: FontWeight.w500,
                               fontSize: fontSize,
                               height: 1,
                             ),
@@ -418,126 +744,232 @@ class _Candidates extends StatelessWidget {
 }
 
 class _GridPainter extends CustomPainter {
-  const _GridPainter(this.line, this.box);
-
-  final Color line;
-  final Color box;
+  const _GridPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     final brush = Paint();
     for (var division = 1; division < 9; division++) {
       final separator = division % 3 == 0;
-      final x = (division * size.width / 9).roundToDouble();
-      final y = (division * size.height / 9).roundToDouble();
+      final x = 2 + (division * (size.width - 4) / 9);
+      final y = 2 + (division * (size.height - 4) / 9);
       brush
-        ..color = separator ? box : line
+        ..color = separator ? _muted : _outline
         ..strokeWidth = separator ? 2 : 1;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), brush);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), brush);
+      canvas.drawLine(Offset(x, 2), Offset(x, size.height - 2), brush);
+      canvas.drawLine(Offset(2, y), Offset(size.width - 2, y), brush);
     }
     brush
-      ..color = box
+      ..color = _muted
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
     canvas.drawRect((Offset.zero & size).deflate(1), brush);
   }
 
   @override
-  bool shouldRepaint(_GridPainter oldDelegate) =>
-      oldDelegate.line != line || oldDelegate.box != box;
+  bool shouldRepaint(_GridPainter oldDelegate) => false;
 }
 
 class _Keypad extends StatelessWidget {
   const _Keypad({
     required this.wide,
     required this.noteMode,
-    required this.canEnter,
-    required this.canErase,
-    required this.canUndo,
+    required this.hints,
+    required this.selectedDigit,
+    required this.used,
     required this.onDigit,
     required this.onNotes,
     required this.onErase,
     required this.onUndo,
+    required this.onHint,
   });
 
   final bool wide;
   final bool noteMode;
-  final bool canEnter;
-  final bool canErase;
-  final bool canUndo;
-  final ValueChanged<int> onDigit;
-  final VoidCallback onNotes;
-  final VoidCallback onErase;
-  final VoidCallback onUndo;
+  final int hints;
+  final int selectedDigit;
+  final List<int> used;
+  final ValueChanged<int>? onDigit;
+  final VoidCallback? onNotes;
+  final VoidCallback? onErase;
+  final VoidCallback? onUndo;
+  final VoidCallback? onHint;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final columns = wide || constraints.maxWidth < 270 ? 3 : 5;
-      final keyWidth = ((constraints.maxWidth - (columns - 1) * 4) / columns)
-          .floorToDouble();
-      final scale = MediaQuery.textScalerOf(context);
-      final textSize = math.min(18.0, keyWidth / 2.5);
-
-      return Column(
+  Widget build(BuildContext context) => Column(
+    children: [
+      Row(
         children: [
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              for (var digit = 1; digit <= 9; digit++)
-                SizedBox(
-                  width: keyWidth,
-                  child: FilledButton.tonal(
-                    key: ValueKey('digit-$digit'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                    ),
-                    onPressed: canEnter ? () => onDigit(digit) : null,
-                    child: Text(
-                      '$digit',
-                      textScaler: scale.clamp(
-                        maxScaleFactor: keyWidth / textSize,
-                      ),
-                      style: TextStyle(fontSize: textSize),
-                    ),
-                  ),
-                ),
-            ],
+          _tool('undo', 'Undo', Icons.undo, onUndo),
+          const SizedBox(width: 8),
+          _tool('erase', 'Erase', Icons.backspace_outlined, onErase),
+          const SizedBox(width: 8),
+          _tool(
+            'notes',
+            'Notes',
+            Icons.edit_note,
+            onNotes,
+            toggled: noteMode,
+            badge: noteMode ? 'ON' : 'OFF',
           ),
-          const SizedBox(height: 4),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 4,
-            children: [
-              IconButton(
-                key: const ValueKey('notes'),
-                tooltip: 'Notes',
-                isSelected: noteMode,
-                onPressed: onNotes,
-                icon: const Icon(Icons.edit_outlined),
-                selectedIcon: const Icon(Icons.edit),
-              ),
-              IconButton(
-                key: const ValueKey('erase'),
-                tooltip: 'Erase',
-                onPressed: canErase ? onErase : null,
-                icon: const Icon(Icons.backspace_outlined),
-              ),
-              IconButton(
-                key: const ValueKey('undo'),
-                tooltip: 'Undo',
-                onPressed: canUndo ? onUndo : null,
-                icon: const Icon(Icons.undo),
-              ),
-            ],
+          const SizedBox(width: 8),
+          _tool(
+            'hint',
+            'Hint',
+            Icons.lightbulb_outline,
+            onHint,
+            badge: '$hints',
           ),
         ],
-      );
-    },
+      ),
+      const SizedBox(height: 12),
+      for (var first = 1; first <= 9; first += wide ? 3 : 9) ...[
+        if (first != 1) const SizedBox(height: 4),
+        Row(
+          children: [
+            for (
+              var digit = first;
+              digit < first + (wide ? 3 : 9);
+              digit++
+            ) ...[
+              if (digit != first) const SizedBox(width: 4),
+              Expanded(child: _digit(digit)),
+            ],
+          ],
+        ),
+      ],
+    ],
+  );
+
+  Widget _tool(
+    String id,
+    String label,
+    IconData icon,
+    VoidCallback? action, {
+    String? badge,
+    bool? toggled,
+  }) {
+    final active = toggled == true;
+    return Expanded(
+      child: Semantics(
+        toggled: toggled,
+        child: TextButton(
+          key: ValueKey(id),
+          onPressed: action,
+          style: _controlStyle(
+            background: active ? _surfaceContainer : _surfaceLow,
+            foreground: active ? _ink : _muted,
+            border: active ? _mint : _outline,
+            height: 60,
+          ),
+          child: SizedBox(
+            height: 60,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 20, color: active ? _mint : _ink),
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          textScaler: const TextScaler.linear(1),
+                          style: const TextStyle(
+                            fontFamily: _body,
+                            fontSize: 13,
+                            height: 18 / 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (badge != null)
+                  Positioned(
+                    top: 3,
+                    right: 4,
+                    child: Text(
+                      badge,
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(
+                        fontFamily: _mono,
+                        fontSize: 12,
+                        height: 16 / 12,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: .2,
+                        color: toggled == false ? _muted : _mint,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _digit(int digit) {
+    final done = used[digit] >= 9;
+    final active = !done && selectedDigit == digit;
+    final button = TextButton(
+      key: ValueKey('digit-$digit'),
+      onPressed: done || onDigit == null ? null : () => onDigit!(digit),
+      style: _controlStyle(
+        background: active
+            ? _mint
+            : done
+            ? _surface
+            : _surfaceLow,
+        foreground: active
+            ? _onMint
+            : done
+            ? _muted
+            : _ink,
+        border: active ? _mint : _outline,
+        height: 50,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 1),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '$digit',
+            style: const TextStyle(
+              fontFamily: _display,
+              fontSize: 18,
+              height: 24 / 18,
+              letterSpacing: -.2,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+    return done ? Opacity(opacity: .35, child: button) : button;
+  }
+
+  ButtonStyle _controlStyle({
+    required Color background,
+    required Color foreground,
+    required Color border,
+    required double height,
+  }) => TextButton.styleFrom(
+    foregroundColor: foreground,
+    disabledForegroundColor: foreground,
+    backgroundColor: background,
+    disabledBackgroundColor: background,
+    minimumSize: Size(0, height),
+    padding: EdgeInsets.zero,
+    shape: const RoundedRectangleBorder(),
+    side: BorderSide(color: border),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   );
 }
 
