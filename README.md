@@ -3,6 +3,16 @@
 Android와 iOS용 오프라인 Flutter 스도쿠.
 초기 퍼즐 303개, 메모, 실행 취소, 기기 내 진행 저장.
 
+## 스크린샷
+
+| Entry | Home | Play |
+| :---: | :---: | :---: |
+| <img src="https://github.com/user-attachments/assets/427396bb-4b75-4e39-b258-e14b3beeed5c" alt="Entry" width="195"> | <img src="https://github.com/user-attachments/assets/d25384a1-a4fb-4a80-b9fe-5bf439c0d983" alt="Home" width="195"> | <img src="https://github.com/user-attachments/assets/51d895d5-338b-4d82-819a-0864101036a4" alt="Play" width="195"> |
+
+| Complete | Stats | Settings |
+| :---: | :---: | :---: |
+| <img src="https://github.com/user-attachments/assets/e0a3a394-183c-4b0e-8412-c2ff5dd56f1b" alt="Complete" width="195"> | <img src="https://github.com/user-attachments/assets/f9504fc1-376c-42f8-8049-87f82d2137ab" alt="Stats" width="195"> | <img src="https://github.com/user-attachments/assets/ea1dfa02-d54a-453f-ac94-78125ca41398" alt="Settings" width="195"> |
+
 ## 시작
 
 Flutter 3.50.2와 해당 Android SDK를 사용.
