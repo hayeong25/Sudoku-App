@@ -148,9 +148,10 @@ void main() {
     );
     final gameplayPanel = panelBounds(gameplay);
     final soundPanel = panelBounds(find.text('SOUND & HAPTICS'));
-    final helpPanel = panelBounds(find.text('How to Play'));
+    final privacyPanel = panelBounds(find.text('Privacy Policy'));
     expect(soundPanel.top - gameplayPanel.bottom, 12);
-    expect(helpPanel.top - soundPanel.bottom, 12);
+    expect(privacyPanel.top - soundPanel.bottom, 12);
+    expect(find.text('How to Play'), findsNothing);
 
     final autoCheck = find.text('Auto-Check');
     final sound = find.text('Sound');
@@ -161,8 +162,16 @@ void main() {
     }
 
     expect(rowPadding(autoCheck), rowPadding(sound));
-    expect(rowPadding(autoCheck), rowPadding(find.text('How to Play')));
-    expect(tester.widget<Text>(autoCheck).style?.fontSize, 13);
+    expect(rowPadding(autoCheck), rowPadding(find.text('Privacy Policy')));
+    for (final label in [
+      'Auto-Check',
+      'Sound',
+      'Haptics',
+      'Privacy Policy',
+      'Reset Stats',
+    ]) {
+      expect(tester.widget<Text>(find.text(label)).style?.fontSize, 13);
+    }
     expect(
       tester
           .widget<Text>(find.text('Highlight incorrect numbers'))

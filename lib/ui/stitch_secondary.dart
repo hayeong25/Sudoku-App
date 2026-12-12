@@ -26,8 +26,8 @@ const _headline = TextStyle(
 );
 const _title = TextStyle(
   fontFamily: 'Noto Sans KR',
-  fontSize: 15,
-  height: 20 / 15,
+  fontSize: 13,
+  height: 16 / 13,
   fontWeight: FontWeight.w600,
   color: _ink,
 );
@@ -243,7 +243,6 @@ class StitchSettingsScreen extends StatefulWidget {
 }
 
 class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
-  bool _guideOpen = false;
   _ResetState _resetState = _ResetState.ready;
 
   Widget _toggle(
@@ -268,12 +267,7 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      label,
-                      style: description == null
-                          ? _title
-                          : _title.copyWith(fontSize: 13, height: 16 / 13),
-                    ),
+                    Text(label, style: _title),
                     if (description != null)
                       Text(
                         description,
@@ -379,39 +373,14 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
           ),
           _Panel(
             children: [
-              Semantics(
-                expanded: _guideOpen,
-                child: _SettingsAction(
-                  label: 'How to Play',
-                  leading: Icons.menu_book_outlined,
-                  trailing: _guideOpen
-                      ? Icons.expand_more
-                      : Icons.chevron_right,
-                  onPressed: () => setState(() => _guideOpen = !_guideOpen),
-                ),
-              ),
-              if (_guideOpen) ...[
-                const _Divider(),
-                const ColoredBox(
-                  color: _raised,
-                  child: Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Text(
-                      'Fill every row, column, and 3×3 box with digits 1–9 without repeating any number.',
-                      style: _body,
-                    ),
-                  ),
-                ),
-              ],
               if (widget.onPrivacy != null) ...[
-                const _Divider(),
                 _SettingsAction(
                   label: 'Privacy Policy',
                   leading: Icons.privacy_tip_outlined,
                   onPressed: widget.onPrivacy!,
                 ),
+                const _Divider(),
               ],
-              const _Divider(),
               _SettingsAction(
                 label: resetLabel,
                 leading: Icons.delete_outline,
@@ -658,14 +627,12 @@ class _SettingsAction extends StatelessWidget {
     required this.label,
     required this.leading,
     required this.onPressed,
-    this.trailing = Icons.chevron_right,
     this.destructive = false,
   });
 
   final String label;
   final IconData leading;
   final VoidCallback onPressed;
-  final IconData trailing;
   final bool destructive;
 
   @override
@@ -688,7 +655,7 @@ class _SettingsAction extends StatelessWidget {
                   style: destructive ? _title.copyWith(color: _error) : _title,
                 ),
               ),
-              Icon(trailing, size: 18, color: iconColor),
+              Icon(Icons.chevron_right, size: 18, color: iconColor),
             ],
           ),
         ),
