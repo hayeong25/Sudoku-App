@@ -152,6 +152,32 @@ void main() {
     expect(soundPanel.top - gameplayPanel.bottom, 12);
     expect(helpPanel.top - soundPanel.bottom, 12);
 
+    final autoCheck = find.text('Auto-Check');
+    final sound = find.text('Sound');
+    EdgeInsetsGeometry rowPadding(Finder label) {
+      final row = find.ancestor(of: label, matching: find.byType(InkWell));
+      final padding = tester.widget<InkWell>(row).child! as Padding;
+      return padding.padding;
+    }
+
+    expect(rowPadding(autoCheck), rowPadding(sound));
+    expect(rowPadding(autoCheck), rowPadding(find.text('How to Play')));
+    expect(tester.widget<Text>(autoCheck).style?.fontSize, 13);
+    expect(
+      tester
+          .widget<Text>(find.text('Highlight incorrect numbers'))
+          .style
+          ?.fontSize,
+      12,
+    );
+    final vibrationHeader = find.byWidgetPredicate(
+      (widget) =>
+          widget is Icon &&
+          widget.icon == Icons.vibration_outlined &&
+          widget.size == 16,
+    );
+    expect(tester.widget<Icon>(vibrationHeader).color, const Color(0xFF6FD0A8));
+
     final beforeDrag = tester.getRect(gameplay);
     await tester.drag(scroll, const Offset(0, 100));
     await tester.pumpAndSettle();

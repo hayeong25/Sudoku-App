@@ -259,10 +259,7 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
       child: InkWell(
         onTap: () => widget.onToggle(setting),
         child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: description == null ? 12 : 6,
-          ),
+          padding: const EdgeInsets.all(12),
           child: Row(
             spacing: 12,
             children: [
@@ -270,10 +267,18 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
                   children: [
-                    Text(label, style: _title),
-                    if (description != null) Text(description, style: _body),
+                    Text(
+                      label,
+                      style: description == null
+                          ? _title
+                          : _title.copyWith(fontSize: 13, height: 16 / 13),
+                    ),
+                    if (description != null)
+                      Text(
+                        description,
+                        style: _body.copyWith(fontSize: 12, height: 14 / 12),
+                      ),
                   ],
                 ),
               ),
@@ -362,7 +367,6 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
               const _PanelHeader(
                 'SOUND & HAPTICS',
                 trailing: Icons.vibration_outlined,
-                trailingColor: _muted,
               ),
               _toggle(StitchSetting.sound, 'Sound', Icons.volume_up_outlined),
               const _Divider(),
@@ -569,17 +573,11 @@ class _Panel extends StatelessWidget {
 }
 
 class _PanelHeader extends StatelessWidget {
-  const _PanelHeader(
-    this.label, {
-    this.leading,
-    this.trailing,
-    this.trailingColor = _mint,
-  });
+  const _PanelHeader(this.label, {this.leading, this.trailing});
 
   final String label;
   final IconData? leading;
   final IconData? trailing;
-  final Color trailingColor;
 
   @override
   Widget build(BuildContext context) {
@@ -594,7 +592,7 @@ class _PanelHeader extends StatelessWidget {
         children: [
           if (leading != null) Icon(leading, size: 14, color: _mint),
           Expanded(child: Text(label, style: _meta)),
-          if (trailing != null) Icon(trailing, size: 16, color: trailingColor),
+          if (trailing != null) Icon(trailing, size: 16, color: _mint),
         ],
       ),
     );
