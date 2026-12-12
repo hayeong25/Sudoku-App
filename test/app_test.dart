@@ -566,6 +566,63 @@ void main() {
     },
   );
 
+  for (final daily in [false, true]) {
+    final slot = daily ? 'daily' : 'classic';
+    testWidgets('$slot completion ignores elapsed time from another snapshot', (
+      tester,
+    ) async {
+      final game = catalog.newGame(daily ? 'hard-001' : 'easy-001');
+      final solved = encodeGame(game.copyWith(values: game.solve()!));
+      final day = DateTime(2026, 1, 1).toIso8601String();
+      final store = MemoryGameStore(daily ? null : solved)
+        ..profile = jsonEncode({
+          'bestTimes': {'easy': 95},
+          'completedDays': {day: 95},
+          if (daily) 'dailyDate': day,
+          if (daily) 'dailySnapshot': solved,
+          slot: {
+            'puzzleId': game.puzzleId,
+            'fingerprint': gameSnapshotFingerprint(encodeGame(game)),
+            'elapsed': 45,
+          },
+        });
+      await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
+      await _waitForHome(tester);
+
+      final persisted = jsonDecode(store.profile!) as Map<String, dynamic>;
+      expect(persisted['bestTimes'], {'easy': 95});
+      expect(persisted['completedDays'], {day: 95});
+      expect(daily ? persisted['dailySnapshot'] : store.snapshot, solved);
+    });
+  }
+
+  testWidgets('daily completion restores the faster verified time', (
+    tester,
+  ) async {
+    final game = catalog.newGame('hard-001');
+    final solved = encodeGame(game.copyWith(values: game.solve()!));
+    final day = DateTime(2026, 1, 1).toIso8601String();
+    for (final (elapsed, best) in [(45, 45), (105, 95)]) {
+      final store = MemoryGameStore(null)
+        ..profile = jsonEncode({
+          'dailyDate': day,
+          'dailySnapshot': solved,
+          'completedDays': {day: 95},
+          'daily': {
+            'puzzleId': game.puzzleId,
+            'fingerprint': gameSnapshotFingerprint(solved),
+            'elapsed': elapsed,
+          },
+        });
+      await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
+      await _waitForHome(tester);
+
+      final persisted = jsonDecode(store.profile!) as Map<String, dynamic>;
+      expect(persisted['completedDays'], {day: best});
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('classic metadata keeps the original legacy snapshot fingerprint', (
     tester,
   ) async {

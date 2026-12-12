@@ -286,6 +286,9 @@ class _PuzzleSession {
   int lastSavedSecond = 0;
 
   int get elapsed => elapsedBase + clock.elapsed.inSeconds;
+  bool get hasMatchingProgress =>
+      snapshotFingerprint != null &&
+      snapshotFingerprint == progress.fingerprint;
 }
 
 class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
@@ -342,9 +345,7 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
               : gameSnapshotFingerprint(snapshot);
           slot.snapshotFingerprint = fingerprint;
           if (dailyStore == null) _profile.resolveClassicProgress(fingerprint);
-          if (fingerprint == null || fingerprint != progress.fingerprint) {
-            return null;
-          }
+          if (!slot.hasMatchingProgress) return null;
           slot.elapsedBase = progress.elapsed;
           slot.lastSavedSecond = progress.elapsed;
           return (mistakes: progress.mistakes, hints: progress.hints);
@@ -461,15 +462,12 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
         slot.lastSavedSecond = 0;
         if (active) _showResult = false;
         slot.controller.paused = false;
-      } else if (previous.game == null &&
-          game.isComplete &&
-          game.puzzleId == slot.progress.puzzleId) {
-        slot.elapsedBase = slot.progress.elapsed;
-        slot.lastSavedSecond = slot.elapsedBase;
       }
       if (game.isComplete &&
           previous.game?.isComplete != true &&
-          (state.showingGame || slot.progress.puzzleId == game.puzzleId)) {
+          (state.showingGame ||
+              (slot.hasMatchingProgress &&
+                  slot.progress.puzzleId == game.puzzleId))) {
         slot.clock.stop();
         final day = state.day;
         if (day != null) {
