@@ -58,7 +58,7 @@ class MainActivity : FlutterActivity() {
                                 }
                                 result.success(null)
                             }
-                            "readProfile" -> result.success(profile.getString("profile", null))
+                            "readProfile" -> result.success(profile.all.storedProfile())
                             "writeProfile" -> {
                                 if (arguments !is String) {
                                     result.error("invalid_arguments", null, null)
@@ -90,3 +90,10 @@ class MainActivity : FlutterActivity() {
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }
+
+internal fun Map<String, *>.storedProfile(): String? =
+    when (val value = this["profile"]) {
+        null -> null
+        is String -> value
+        else -> throw UnreadableSaveException()
+    }

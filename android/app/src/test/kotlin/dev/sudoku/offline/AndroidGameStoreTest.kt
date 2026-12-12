@@ -20,6 +20,7 @@ import okio.Path.Companion.toOkioPath
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,6 +29,15 @@ import org.junit.rules.TemporaryFolder
 class AndroidGameStoreTest {
     @get:Rule
     val temporary = TemporaryFolder()
+
+    @Test
+    fun profileReadsDistinguishMissingTextAndInvalidTypes() {
+        assertNull(mapOf("other" to 42).storedProfile())
+        assertEquals("{invalid", mapOf("profile" to "{invalid").storedProfile())
+        assertThrows(UnreadableSaveException::class.java) {
+            mapOf("profile" to 42).storedProfile()
+        }
+    }
 
     @Test
     fun absentFileReturnsNullAndWritesUseTheLegacyKey() = withStore { store, data, _ ->
