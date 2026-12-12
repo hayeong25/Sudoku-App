@@ -308,6 +308,9 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final month = DateTime(_selectedDate.year, _selectedDate.month);
+    final dayCount = DateUtils.getDaysInMonth(month.year, month.month);
+    final sixWeeks = month.weekday - DateTime.monday + dayCount > 35;
     return _Page(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -351,15 +354,28 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
             ),
           ),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                spacing: 12,
-                children: [
-                  if (widget.canContinue) _continueCard(),
-                  _newGameCard(),
-                  _calendarCard(),
-                ],
+            child: LayoutBuilder(
+              builder: (context, constraints) => FittedBox(
+                alignment: Alignment.topCenter,
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: constraints.maxWidth,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: sixWeeks ? 10 : 12,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: sixWeeks ? 8 : 12,
+                      children: [
+                        if (widget.canContinue) _continueCard(sixWeeks),
+                        _newGameCard(sixWeeks),
+                        _calendarCard(month, dayCount),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -368,14 +384,17 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     );
   }
 
-  Widget _continueCard() => _Corners(
+  Widget _continueCard(bool sixWeeks) => _Corners(
     length: 10,
     child: _Card(
       child: Column(
         children: [
           const _CardHeader(Icons.timelapse, 'IN PROGRESS'),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: sixWeeks ? 2 : 6,
+            ),
             child: Row(
               spacing: 12,
               children: [
@@ -400,12 +419,15 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     ),
   );
 
-  Widget _newGameCard() => _Card(
+  Widget _newGameCard(bool sixWeeks) => _Card(
     child: Column(
       children: [
         const _CardHeader(Icons.add_circle_outline, 'NEW GAME'),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: sixWeeks ? 4 : 8,
+          ),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final selector = _difficultySelector();
@@ -509,7 +531,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     });
   }
 
-  Widget _calendarCard() {
+  Widget _calendarCard(DateTime month, int dayCount) {
     const months = [
       'JAN',
       'FEB',
@@ -525,18 +547,11 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
       'DEC',
     ];
     final today = DateUtils.dateOnly(DateTime.now());
-    final month = DateTime(_selectedDate.year, _selectedDate.month);
     final offset = month.weekday - DateTime.monday;
-    final dayCount = DateUtils.getDaysInMonth(month.year, month.month);
     final completed = widget.completedDays;
     final current = widget.currentDaily;
     final activeDay = current == null ? null : DateUtils.dateOnly(current);
     final inProgress = activeDay == _selectedDate;
-    final showJump =
-        activeDay != null &&
-        !inProgress &&
-        !activeDay.isAfter(today) &&
-        (activeDay.isBefore(today) || !DateUtils.isSameMonth(activeDay, month));
     final clearTime = completed[_selectedDate];
     final solved = clearTime != null;
     final isToday = DateUtils.isSameDay(_selectedDate, today);
@@ -655,39 +670,19 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
               border: Border(top: BorderSide(color: _line)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (MediaQuery.textScalerOf(context).scale(13) > 16)
-                  Column(
+            child: MediaQuery.textScalerOf(context).scale(13) > 16
+                ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 8,
                     children: [dateStatus, action],
                   )
-                else
-                  Row(
+                : Row(
                     spacing: 12,
                     children: [
                       Expanded(child: dateStatus),
                       SizedBox(width: 128, child: action),
                     ],
                   ),
-                if (showJump)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      key: const ValueKey('daily-jump'),
-                      onPressed: () =>
-                          setState(() => _selectedDate = activeDay),
-                      child: Text(
-                        'Go to unfinished daily puzzle',
-                        textAlign: TextAlign.center,
-                        style: _label.copyWith(color: _mint),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
           ),
         ],
       ),

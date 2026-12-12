@@ -40,6 +40,46 @@ void main() {
     },
   );
 
+  testWidgets(
+    'home fits four, five, and six calendar weeks without scrolling',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(411, 659));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: _home(
+              canContinue: true,
+              onContinue: () {},
+              onPlay: (_) {},
+              currentDaily: DateTime(2021, 2, 28),
+            ),
+          ),
+        ),
+      );
+
+      final dailyAction = find.byKey(const ValueKey('daily-action'));
+      final newGame = find.text('NEW GAME');
+      final nextMonth = find.byTooltip('Next month');
+      expect(find.byType(Scrollable), findsNothing);
+      expect(dailyAction.hitTestable(), findsOneWidget);
+      for (final month in ['2021.03', '2021.04', '2021.05']) {
+        await tester.tap(nextMonth);
+        await tester.pumpAndSettle();
+        expect(find.text(month), findsOneWidget);
+        expect(dailyAction.hitTestable(), findsOneWidget);
+      }
+      expect(find.text('31').hitTestable(), findsOneWidget);
+      expect(find.text('Go to unfinished daily puzzle'), findsNothing);
+      final compactTop = tester.getTopLeft(newGame).dy;
+
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(newGame).dy, greaterThan(compactTop));
+      expect(dailyAction.hitTestable(), findsOneWidget);
+    },
+  );
+
   testWidgets('home controls remain reachable with large text', (tester) async {
     tester.view.physicalSize = const Size(320, 345);
     tester.view.devicePixelRatio = 1;
@@ -211,13 +251,14 @@ Widget _home({
   required bool canContinue,
   required VoidCallback onContinue,
   required ValueChanged<SudokuDifficulty> onPlay,
+  DateTime? currentDaily,
 }) => StitchHomeScreen(
   canContinue: canContinue,
   currentLevel: 'Normal · #084',
   currentTime: '04:52',
   currentFill: 35,
   completedDays: const {},
-  currentDaily: null,
+  currentDaily: currentDaily,
   onContinue: onContinue,
   onPlay: onPlay,
   onDaily: (_) {},
