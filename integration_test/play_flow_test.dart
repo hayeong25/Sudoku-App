@@ -8,6 +8,7 @@ import 'package:sudoku_offline/game/puzzle_catalog.dart';
 import 'package:sudoku_offline/game/sudoku_game.dart';
 import 'package:sudoku_offline/main.dart';
 import 'package:sudoku_offline/storage/game_store.dart';
+import 'package:sudoku_offline/ui/stitch_home.dart';
 import 'package:sudoku_offline/ui/sudoku_screen.dart';
 
 const _solution =
@@ -28,6 +29,15 @@ Future<void> _waitForHome(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  final timeout = Stopwatch()..start();
+  while (finder.evaluate().isEmpty &&
+      timeout.elapsed < const Duration(seconds: 5)) {
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(finder, findsOneWidget);
+}
+
 Future<void> _expectStored(WidgetTester tester, SudokuGame state) async {
   final expected = encodeGame(state);
   final timeout = Stopwatch()..start();
@@ -41,11 +51,26 @@ Future<void> _expectStored(WidgetTester tester, SudokuGame state) async {
   await tester.pumpAndSettle();
 }
 
+Map<String, Object> _classicProgress(
+  SudokuGame game, {
+  required int elapsed,
+  required int mistakes,
+  required int hints,
+}) => {
+  'puzzleId': game.puzzleId,
+  'fingerprint': gameSnapshotFingerprint(encodeGame(game)),
+  'elapsed': elapsed,
+  'mistakes': mistakes,
+  'hints': hints,
+};
+
 void main() {
-  if (!const bool.fromEnvironment('SUDOKU_DISPOSABLE_TEST')) {
+  const verifiedAvd = String.fromEnvironment('SUDOKU_VERIFIED_QA_AVD');
+  if (!const bool.fromEnvironment('SUDOKU_DISPOSABLE_TEST') ||
+      (verifiedAvd != 'CellbirchQa24' && verifiedAvd != 'CellbirchQa36')) {
     throw StateError(
-      'This test replaces local puzzle data. Use a disposable device and '
-      '--dart-define=SUDOKU_DISPOSABLE_TEST=true.',
+      'This test replaces local puzzle data. Run '
+      'tools/run-android-integration-qa.mjs on a disposable QA emulator.',
     );
   }
 
@@ -110,8 +135,8 @@ void main() {
       game = game.input(2, 1, noteMode: false);
       await _expectStored(tester, game);
       expect(game.values.join(), _solution);
-      expect(find.text('Puzzle Cleared'), findsOneWidget);
-      await _tap(tester, find.text('View Result'));
+      expect(find.text('Puzzle Solved'), findsOneWidget);
+      await _tap(tester, find.text('View Results'));
       expect(find.text('Next Puzzle'), findsOneWidget);
       await _tap(tester, find.text('Home'));
       expect(find.text('Continue'), findsNothing);
@@ -162,5 +187,125 @@ void main() {
     expect(resumed.hints, 1);
     expect(resumed.state.game, daily);
     await _expectStored(tester, classic);
+  });
+
+  testWidgets('preserves the Classic save while recovering a damaged profile', (
+    tester,
+  ) async {
+    final catalog = await SudokuCatalog.load();
+    final game = catalog.newGame('puzzle-001').input(0, 4, noteMode: false);
+    await _store.resetSnapshot(encodeGame(game));
+    await _store.writeProfile('{invalid');
+    await tester.pumpWidget(const SudokuApp());
+    await _waitForHome(tester);
+    final reset = find.text('Reset settings and records');
+    await _waitFor(tester, reset);
+    expect(await _store.readProfile(), '{invalid');
+
+    await _tap(tester, reset);
+    await _tap(tester, find.text('Cancel'));
+    expect(await _store.readProfile(), '{invalid');
+    await _tap(tester, find.text('Try again'));
+    await _waitFor(tester, reset);
+    expect(await _store.readProfile(), '{invalid');
+
+    await _tap(tester, reset);
+    await _tap(tester, find.text('Reset'));
+    final continuePuzzle = find.text('Continue');
+    await _waitFor(tester, continuePuzzle);
+    await _tap(tester, continuePuzzle);
+    final resumed = tester.widget<SudokuScreen>(find.byType(SudokuScreen));
+    expect(resumed.state.game, game);
+    await _expectStored(tester, game);
+    expect(jsonDecode((await _store.readProfile())!), isA<Map>());
+  });
+
+  for (final boardWasWritten in [false, true]) {
+    testWidgets('recovers matching Classic progress after interruption '
+        '${boardWasWritten ? 'after' : 'before'} the native board write', (
+      tester,
+    ) async {
+      final catalog = await SudokuCatalog.load();
+      final previous = catalog
+          .newGame('puzzle-001')
+          .input(0, 4, noteMode: false);
+      final next = previous.input(1, 5, noteMode: false);
+      final savedBoard = boardWasWritten ? next : previous;
+      await _store.resetSnapshot(encodeGame(savedBoard));
+      await _store.writeProfile(
+        jsonEncode({
+          'settings': ['timer'],
+          'classic': _classicProgress(
+            previous,
+            elapsed: 42,
+            mistakes: 1,
+            hints: 2,
+          ),
+          'pendingClassic': _classicProgress(
+            next,
+            elapsed: 73,
+            mistakes: 2,
+            hints: 1,
+          ),
+        }),
+      );
+
+      await tester.pumpWidget(const SudokuApp());
+      await _waitForHome(tester);
+      final home = find.byType(StitchHomeScreen);
+      await _waitFor(tester, home);
+      expect(
+        tester.widget<StitchHomeScreen>(home).currentTime,
+        boardWasWritten ? '01:13' : '00:42',
+      );
+      await _tap(tester, find.text('Continue'));
+      final play = tester.widget<SudokuScreen>(find.byType(SudokuScreen));
+      expect(play.state.game, savedBoard);
+      expect(play.mistakes, boardWasWritten ? 2 : 1);
+      expect(play.hints, boardWasWritten ? 1 : 2);
+      await _expectStored(tester, savedBoard);
+    });
+  }
+
+  testWidgets('restores the best time after a completed board write', (
+    tester,
+  ) async {
+    final catalog = await SudokuCatalog.load();
+    var previous = catalog.newGame('puzzle-001');
+    for (var cell = 1; cell < previous.values.length; cell++) {
+      if (previous.givens[cell] == 0) {
+        previous = previous.input(
+          cell,
+          int.parse(_solution[cell]),
+          noteMode: false,
+        );
+      }
+    }
+    final completed = previous.input(0, 4, noteMode: false);
+    expect(completed.isComplete, isTrue);
+    await _store.resetSnapshot(encodeGame(completed));
+    await _store.writeProfile(
+      jsonEncode({
+        'classic': _classicProgress(
+          previous,
+          elapsed: 73,
+          mistakes: 1,
+          hints: 1,
+        ),
+        'pendingClassic': _classicProgress(
+          completed,
+          elapsed: 79,
+          mistakes: 1,
+          hints: 1,
+        ),
+      }),
+    );
+
+    await tester.pumpWidget(const SudokuApp());
+    await _waitForHome(tester);
+    await _waitFor(tester, find.byType(StitchHomeScreen));
+    expect(find.text('Continue'), findsNothing);
+    await _tap(tester, find.byTooltip('Stats'));
+    expect(find.text('01:19'), findsOneWidget);
   });
 }

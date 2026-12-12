@@ -104,5 +104,19 @@ Git으로 관리하는 소스·설정·리소스·문서 폴더와 주요 파일
 │   └── app_test.dart                # 앱 초기화, 탐색, 설정 등 위젯 테스트
 └── tools/                            # 퍼즐 생성과 출시 검증 도구
     ├── generate-puzzles.mjs          # Flutter 퍼즐 생성 및 Flutter·Kotlin 카탈로그 검증
+    ├── run-android-integration-qa.mjs  # 폐기용 Android 에뮬레이터 통합 테스트
     └── VerifyUploadBundle.java      # Android App Bundle 업로드 서명·앱 ID 검증
 ```
+
+## Android 통합 테스트
+
+별도로 만든 `CellbirchQa24` 또는 `CellbirchQa36` 에뮬레이터를 시작한 뒤 실행한다.
+아래 일련번호는 `adb devices`로 확인한 QA 기기 번호로 바꾼다.
+
+```powershell
+flutter pub get
+node tools/run-android-integration-qa.mjs emulator-5556
+```
+
+실행 도구가 에뮬레이터 이름과 API 수준을 확인하며, 일반 앱이나 미리보기 앱이 설치된 기기에서는 실행을 중단한다.
+통합 테스트는 저장 데이터를 초기화하고 테스트 앱을 제거하므로 이 실행 도구를 사용한다.
