@@ -49,6 +49,10 @@ final class PuzzleProgress {
   };
 }
 
+final class InvalidGameProfileException implements Exception {
+  const InvalidGameProfileException();
+}
+
 final class GameProfile {
   Set<String>? enabledSettings;
   final bestTimes = <SudokuDifficulty, int>{};
@@ -57,59 +61,70 @@ final class GameProfile {
   final daily = PuzzleProgress();
   DateTime? dailyDate;
   String? dailySnapshot;
+  PuzzleProgress? _pendingClassic;
   DateTime? _legacyDay;
   String? _migrationFingerprint;
   Future<void> _writeTail = Future<void>.value();
 
   static Future<GameProfile> load(GameProfileStore? store) async {
     final profile = GameProfile();
+    final Object? decoded;
     try {
       final stored = await store?.readProfile();
       if (stored == null) return profile;
-      final data = jsonDecode(stored);
-      if (data is! Map<String, dynamic>) return profile;
+      decoded = jsonDecode(stored);
+    } on UnreadableSaveException {
+      throw const InvalidGameProfileException();
+    } on FormatException {
+      throw const InvalidGameProfileException();
+    }
+    if (decoded is! Map<String, dynamic>) {
+      throw const InvalidGameProfileException();
+    }
+    final data = decoded;
 
-      final settings = data['settings'];
-      if (settings is List)
-        profile.enabledSettings = settings.whereType<String>().toSet();
-      final times = data['bestTimes'];
-      if (times is Map) {
-        for (final difficulty in SudokuDifficulty.values) {
-          final time = times[difficulty.name];
-          if (time is int && time >= 0) profile.bestTimes[difficulty] = time;
+    final settings = data['settings'];
+    if (settings is List)
+      profile.enabledSettings = settings.whereType<String>().toSet();
+    final times = data['bestTimes'];
+    if (times is Map) {
+      for (final difficulty in SudokuDifficulty.values) {
+        final time = times[difficulty.name];
+        if (time is int && time >= 0) profile.bestTimes[difficulty] = time;
+      }
+    }
+    final days = data['completedDays'];
+    if (days is Map<String, dynamic>) {
+      for (final entry in days.entries) {
+        final day = DateTime.tryParse(entry.key);
+        final time = entry.value;
+        if (day != null && time is int && time >= 0) {
+          profile.completedDays[day] = time;
         }
       }
-      final days = data['completedDays'];
-      if (days is Map<String, dynamic>) {
-        for (final entry in days.entries) {
-          final day = DateTime.tryParse(entry.key);
-          final time = entry.value;
-          if (day != null && time is int && time >= 0) {
-            profile.completedDays[day] = time;
-          }
-        }
-      }
-      final classic = data['classic'];
-      final daily = data['daily'];
-      final dailyDate = data['dailyDate'];
-      final dailySnapshot = data['dailySnapshot'];
-      final legacyDay = data['activeDay'];
-      final migrationFingerprint = data['migrationFingerprint'];
-      if (classic is Map) {
-        profile.classic._read(classic);
-      } else {
-        profile.classic._read(data, legacy: true);
-      }
-      if (daily is Map) profile.daily._read(daily);
-      if (dailyDate is String) profile.dailyDate = DateTime.tryParse(dailyDate);
-      if (dailySnapshot is String) profile.dailySnapshot = dailySnapshot;
-      if (legacyDay is String)
-        profile._legacyDay = DateTime.tryParse(legacyDay);
-      if (migrationFingerprint is String) {
-        profile._migrationFingerprint = migrationFingerprint;
-      }
-    } on Exception {
-      // A profile is optional for existing puzzle saves.
+    }
+    final classic = data['classic'];
+    final pendingClassic = data['pendingClassic'];
+    final daily = data['daily'];
+    final dailyDate = data['dailyDate'];
+    final dailySnapshot = data['dailySnapshot'];
+    final legacyDay = data['activeDay'];
+    final migrationFingerprint = data['migrationFingerprint'];
+    if (classic is Map) {
+      profile.classic._read(classic);
+    } else {
+      profile.classic._read(data, legacy: true);
+    }
+    if (pendingClassic is Map) {
+      final pending = PuzzleProgress().._read(pendingClassic);
+      if (pending.fingerprint != null) profile._pendingClassic = pending;
+    }
+    if (daily is Map) profile.daily._read(daily);
+    if (dailyDate is String) profile.dailyDate = DateTime.tryParse(dailyDate);
+    if (dailySnapshot is String) profile.dailySnapshot = dailySnapshot;
+    if (legacyDay is String) profile._legacyDay = DateTime.tryParse(legacyDay);
+    if (migrationFingerprint is String) {
+      profile._migrationFingerprint = migrationFingerprint;
     }
     return profile;
   }
@@ -117,6 +132,42 @@ final class GameProfile {
   Future<void> write(GameProfileStore? store) => _enqueueWrite(() async {
     await store?.writeProfile(encode());
   });
+
+  void resolveClassicProgress(String? fingerprint) {
+    final pending = _pendingClassic;
+    if (pending != null && pending.fingerprint == fingerprint) {
+      classic._copyFrom(pending.puzzleId == null ? PuzzleProgress() : pending);
+    }
+    _pendingClassic = null;
+  }
+
+  Future<void> writeClassicSnapshot(
+    GameStore boardStore,
+    GameProfileStore? profileStore,
+    String snapshot, {
+    required PuzzleProgress? progress,
+  }) {
+    final pending = PuzzleProgress(
+      puzzleId: progress?.puzzleId,
+      fingerprint: gameSnapshotFingerprint(snapshot),
+      elapsed: progress?.elapsed ?? 0,
+      mistakes: progress?.mistakes ?? 0,
+      hints: progress?.hints ?? 2,
+    );
+    return _enqueueWrite(() async {
+      // Preserve both versions until the board write has finished.
+      await profileStore?.writeProfile(
+        _encode(dailySnapshot, dailyDate, daily, pendingClassic: pending),
+      );
+      _pendingClassic = pending;
+      if (progress == null) {
+        await boardStore.resetSnapshot(snapshot);
+      } else {
+        await boardStore.writeSnapshot(snapshot);
+      }
+      resolveClassicProgress(pending.fingerprint);
+    });
+  }
 
   Future<void> _enqueueWrite(Future<void> Function() write) {
     final pending = _writeTail.then((_) => write());
@@ -179,26 +230,32 @@ final class GameProfile {
     }
   }
 
-  String encode() => _encode(dailySnapshot, dailyDate, daily);
+  String encode() =>
+      _encode(dailySnapshot, dailyDate, daily, pendingClassic: _pendingClassic);
 
-  String _encode(String? snapshot, DateTime? day, PuzzleProgress progress) =>
-      jsonEncode({
-        'settings': enabledSettings?.toList(),
-        'bestTimes': {
-          for (final entry in bestTimes.entries) entry.key.name: entry.value,
-        },
-        'completedDays': {
-          for (final entry in completedDays.entries)
-            entry.key.toIso8601String(): entry.value,
-        },
-        'classic': classic._toJson(),
-        'daily': progress._toJson(),
-        'dailyDate': day?.toIso8601String(),
-        'dailySnapshot': snapshot,
-        if (_legacyDay != null) 'activeDay': _legacyDay!.toIso8601String(),
-        if (_migrationFingerprint != null)
-          'migrationFingerprint': _migrationFingerprint,
-      });
+  String _encode(
+    String? snapshot,
+    DateTime? day,
+    PuzzleProgress progress, {
+    required PuzzleProgress? pendingClassic,
+  }) => jsonEncode({
+    'settings': enabledSettings?.toList(),
+    'bestTimes': {
+      for (final entry in bestTimes.entries) entry.key.name: entry.value,
+    },
+    'completedDays': {
+      for (final entry in completedDays.entries)
+        entry.key.toIso8601String(): entry.value,
+    },
+    'classic': classic._toJson(),
+    if (pendingClassic != null) 'pendingClassic': pendingClassic._toJson(),
+    'daily': progress._toJson(),
+    'dailyDate': day?.toIso8601String(),
+    'dailySnapshot': snapshot,
+    if (_legacyDay != null) 'activeDay': _legacyDay!.toIso8601String(),
+    if (_migrationFingerprint != null)
+      'migrationFingerprint': _migrationFingerprint,
+  });
 }
 
 final class DailyGameStore implements GameStore {
@@ -243,7 +300,12 @@ final class DailyGameStore implements GameStore {
       throw const UnreadableSaveException();
     }
     await _profileStore?.writeProfile(
-      _profile._encode(snapshot, date, progress ?? _profile.daily),
+      _profile._encode(
+        snapshot,
+        date,
+        progress ?? _profile.daily,
+        pendingClassic: _profile._pendingClassic,
+      ),
     );
     _profile.dailySnapshot = snapshot;
     _profile.dailyDate = date;

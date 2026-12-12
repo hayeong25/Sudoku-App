@@ -88,11 +88,10 @@ final class GameController extends ChangeNotifier {
   GameController({
     required SudokuCatalog catalog,
     required GameStore store,
-    this.restoredSnapshot,
-    this.restoredMistakes = 0,
-    this.restoredHints = 2,
+    this.restoreProgress,
     this.restoredDay,
     this.persistSnapshot,
+    this.resetSnapshot,
   }) : _catalog = catalog,
        _store = store {
     ready = _enqueue(_loadGame);
@@ -100,11 +99,11 @@ final class GameController extends ChangeNotifier {
 
   final SudokuCatalog _catalog;
   final GameStore _store;
-  final String? restoredSnapshot;
-  final int restoredMistakes;
-  final int restoredHints;
+  final ({int mistakes, int hints})? Function(String? snapshot)?
+  restoreProgress;
   final DateTime? restoredDay;
   final Future<void> Function(String, SudokuState)? persistSnapshot;
+  final Future<void> Function(String snapshot)? resetSnapshot;
   final _waitingEdits = Queue<Future<void> Function()>();
   Future<void> _tail = Future<void>.value();
   SudokuState? _pendingSave;
@@ -303,7 +302,7 @@ final class GameController extends ChangeNotifier {
 
     final game = _catalog.newGame();
     try {
-      await _store.resetSnapshot(encodeGame(game));
+      await (resetSnapshot ?? _store.resetSnapshot)(encodeGame(game));
       _publish(SudokuState(game: game, session: current.session + 1));
     } on Exception {
       await _loadGame();
@@ -359,18 +358,16 @@ final class GameController extends ChangeNotifier {
           ? _catalog.newGame()
           : decodeGame(snapshot, _catalog);
       if (game == null) throw const UnreadableSaveException();
-      final restored =
-          snapshot != null &&
-          restoredSnapshot != null &&
-          gameSnapshotFingerprint(snapshot) == restoredSnapshot;
+      final progress = restoreProgress?.call(snapshot);
       _publish(
         SudokuState(
           game: game,
           session: session,
-          started: restored || (snapshot != null && restoredDay != null),
+          started:
+              progress != null || (snapshot != null && restoredDay != null),
           day: snapshot == null ? null : restoredDay,
-          mistakes: restored ? restoredMistakes : 0,
-          hints: restored ? restoredHints : 2,
+          mistakes: progress?.mistakes ?? 0,
+          hints: progress?.hints ?? 2,
         ),
       );
     } on UnreadableSaveException {

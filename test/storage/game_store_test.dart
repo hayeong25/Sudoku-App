@@ -37,12 +37,18 @@ void main() {
       const store = PlatformGameStore();
       messenger.setMockMethodCallHandler(channel, (call) async => null);
       expect(await store.readSnapshot(), isNull);
+      expect(await store.readProfile(), isNull);
 
       messenger.setMockMethodCallHandler(channel, (call) async {
         throw PlatformException(code: 'unreadable_save');
       });
       await expectLater(
         store.readSnapshot(),
+        throwsA(isA<UnreadableSaveException>()),
+      );
+
+      await expectLater(
+        store.readProfile(),
         throwsA(isA<UnreadableSaveException>()),
       );
 
@@ -57,6 +63,7 @@ void main() {
         ),
       );
       await expectLater(store.readSnapshot(), ioFailure);
+      await expectLater(store.readProfile(), ioFailure);
       await expectLater(store.writeSnapshot('changed'), ioFailure);
       await expectLater(store.resetSnapshot('fresh'), ioFailure);
     },

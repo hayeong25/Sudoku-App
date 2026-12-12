@@ -12,10 +12,14 @@ final class _MemoryStore implements GameProfileStore, GameStore {
   String? snapshot;
   Completer<void>? profileWriteGate;
   bool failNextSnapshotWrite = false;
+  bool unreadableProfile = false;
   int profileWrites = 0;
 
   @override
-  Future<String?> readProfile() async => profile;
+  Future<String?> readProfile() async {
+    if (unreadableProfile) throw const UnreadableSaveException();
+    return profile;
+  }
 
   @override
   Future<void> writeProfile(String value) async {
@@ -65,6 +69,27 @@ void main() {
     'elapsed': 120,
     'mistakes': 2,
     'hints': 1,
+  });
+
+  test('rejects malformed and non-object profiles without writing', () async {
+    for (final invalid in ['{invalid', '[]', 'null']) {
+      final store = _MemoryStore()..profile = invalid;
+      await expectLater(
+        GameProfile.load(store),
+        throwsA(isA<InvalidGameProfileException>()),
+      );
+      expect(store.profile, invalid);
+      expect(store.profileWrites, 0);
+    }
+  });
+
+  test('exposes an unreadable native profile for confirmed recovery', () async {
+    final store = _MemoryStore()..unreadableProfile = true;
+    await expectLater(
+      GameProfile.load(store),
+      throwsA(isA<InvalidGameProfileException>()),
+    );
+    expect(store.profileWrites, 0);
   });
 
   test('restores old classic progress and shared profile fields', () async {
@@ -129,6 +154,151 @@ void main() {
     await restarted.migrateLegacyDaily(store, store, catalog);
     expect(store.snapshot, classicBoard);
     expect(restarted.dailySnapshot, dailyBoard);
+  });
+
+  test(
+    'recovers committed Classic metadata before profile finalization',
+    () async {
+      final store = _MemoryStore()
+        ..profile = oldProfile()
+        ..snapshot = dailyBoard;
+      final profile = await GameProfile.load(store);
+      final progress = PuzzleProgress(
+        puzzleId: 'easy-002',
+        elapsed: 128,
+        mistakes: 1,
+        hints: 0,
+      );
+
+      await profile.writeClassicSnapshot(
+        store,
+        store,
+        classicBoard,
+        progress: progress,
+      );
+      expect(store.snapshot, classicBoard);
+      expect(profile.classic.elapsed, 128);
+      final restarted = await GameProfile.load(store);
+      expect(restarted.classic.elapsed, 120);
+      restarted.resolveClassicProgress(
+        gameSnapshotFingerprint(store.snapshot!),
+      );
+
+      expect(
+        restarted.classic.fingerprint,
+        gameSnapshotFingerprint(classicBoard),
+      );
+      expect(restarted.classic.elapsed, 128);
+      expect(restarted.classic.mistakes, 1);
+      expect(restarted.classic.hints, 0);
+      expect(restarted.bestTimes, {SudokuDifficulty.easy: 67});
+      await restarted.write(store);
+      expect(
+        jsonDecode(store.profile!) as Map,
+        isNot(contains('pendingClassic')),
+      );
+    },
+  );
+
+  test(
+    'retains committed Classic metadata when preparation or board write fails',
+    () async {
+      final original = oldProfile();
+      final store = _MemoryStore()
+        ..profile = original
+        ..snapshot = dailyBoard;
+      final profile = await GameProfile.load(store);
+      final progress = PuzzleProgress(puzzleId: 'easy-002', elapsed: 150);
+
+      final gate = Completer<void>();
+      store.profileWriteGate = gate;
+      final preparation = profile.writeClassicSnapshot(
+        store,
+        store,
+        classicBoard,
+        progress: progress,
+      );
+      final preparationFailure = expectLater(
+        preparation,
+        throwsFormatException,
+      );
+      await Future<void>.delayed(Duration.zero);
+      gate.completeError(const FormatException('Profile write interrupted'));
+      await preparationFailure;
+
+      expect(store.profile, original);
+      expect(store.snapshot, dailyBoard);
+      expect(profile.classic.elapsed, 120);
+      store.profileWriteGate = null;
+      store.failNextSnapshotWrite = true;
+      await expectLater(
+        profile.writeClassicSnapshot(
+          store,
+          store,
+          classicBoard,
+          progress: progress,
+        ),
+        throwsFormatException,
+      );
+      profile.classic.elapsed = 124;
+      await profile.write(store);
+      final dailyStore = DailyGameStore(profile, store);
+      await dailyStore.writeForDay(dailyBoard, day);
+
+      expect(store.snapshot, dailyBoard);
+      expect(jsonDecode(store.profile!) as Map, contains('pendingClassic'));
+      final restarted = await GameProfile.load(store);
+      restarted.resolveClassicProgress(
+        gameSnapshotFingerprint(store.snapshot!),
+      );
+      expect(restarted.classic.elapsed, 124);
+      expect(restarted.classic.hints, 1);
+      expect(restarted.dailySnapshot, dailyBoard);
+      await restarted.write(store);
+      expect(
+        jsonDecode(store.profile!) as Map,
+        isNot(contains('pendingClassic')),
+      );
+
+      await profile.writeClassicSnapshot(
+        store,
+        store,
+        classicBoard,
+        progress: progress,
+      );
+      await profile.writeClassicSnapshot(
+        store,
+        store,
+        dailyBoard,
+        progress: PuzzleProgress(puzzleId: 'medium-001', elapsed: 170),
+      );
+      final retried = await GameProfile.load(store);
+      retried.resolveClassicProgress(gameSnapshotFingerprint(store.snapshot!));
+      expect(retried.classic.elapsed, 170);
+      expect(retried.classic.fingerprint, dailyFingerprint);
+      expect(retried.dailyDate, day);
+    },
+  );
+
+  test('recovers a Classic reset without reopening the cleared game', () async {
+    final store = _MemoryStore()
+      ..profile = oldProfile()
+      ..snapshot = dailyBoard;
+    final profile = await GameProfile.load(store);
+    await profile.writeClassicSnapshot(
+      store,
+      store,
+      classicBoard,
+      progress: null,
+    );
+    final restarted = await GameProfile.load(store);
+    restarted.resolveClassicProgress(gameSnapshotFingerprint(store.snapshot!));
+
+    expect(store.snapshot, classicBoard);
+    expect(restarted.classic.puzzleId, isNull);
+    expect(restarted.classic.fingerprint, isNull);
+    expect(restarted.classic.elapsed, 0);
+    expect(restarted.classic.hints, 2);
   });
 
   test('leaves unverified legacy progress eligible for Classic', () async {

@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'game/game_controller.dart';
-import 'game/game_snapshot.dart';
 import 'game/puzzle_catalog.dart';
 import 'storage/game_profile.dart';
 import 'storage/game_store.dart';
@@ -28,6 +27,9 @@ const _fontLicenses = {
   'Noto Sans KR': 'NotoSansKR-OFL.txt',
   'JetBrains Mono': 'JetBrainsMono-OFL.txt',
 };
+
+typedef _StartupData = ({SudokuCatalog catalog, GameProfile profile});
+typedef _StartupResult = ({_StartupData? loaded, bool damagedProfile});
 
 void main() {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -71,7 +73,7 @@ class SudokuApp extends StatefulWidget {
 }
 
 class _SudokuAppState extends State<SudokuApp> {
-  late Future<({SudokuCatalog catalog, GameProfile profile})> _data;
+  late Future<_StartupResult> _data;
   Timer? _entryTimer;
   bool _showEntry = true;
 
@@ -93,12 +95,56 @@ class _SudokuAppState extends State<SudokuApp> {
     });
   }
 
-  Future<({SudokuCatalog catalog, GameProfile profile})> _loadData() async {
-    final loadingProfile = GameProfile.load(_profileStore);
-    final catalog = widget.catalog ?? await SudokuCatalog.load();
-    final profile = await loadingProfile;
-    await profile.migrateLegacyDaily(widget.store, _profileStore, catalog);
-    return (catalog: catalog, profile: profile);
+  Future<_StartupResult> _loadData({GameProfileStore? resetProfile}) async {
+    try {
+      final catalog = widget.catalog ?? await SudokuCatalog.load();
+      await resetProfile?.writeProfile('{}');
+      final profile = await GameProfile.load(_profileStore);
+      await profile.migrateLegacyDaily(widget.store, _profileStore, catalog);
+      return (
+        loaded: (catalog: catalog, profile: profile),
+        damagedProfile: false,
+      );
+    } catch (error) {
+      debugPrint('Could not load Sudoku data: ${error.runtimeType}');
+      return (
+        loaded: null,
+        damagedProfile: error is InvalidGameProfileException,
+      );
+    }
+  }
+
+  Future<void> _confirmProfileReset(
+    BuildContext context,
+    GameProfileStore store,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      anchorPoint: sudokuDialogAnchor(context),
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: const Text('Reset settings and records?'),
+        content: const Text(
+          'This clears settings, records, and Daily progress. '
+          'Your Classic board is kept. Its timer, mistakes, and hints reset.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      setState(() {
+        _data = _loadData(resetProfile: store);
+      });
+    }
   }
 
   @override
@@ -124,10 +170,10 @@ class _SudokuAppState extends State<SudokuApp> {
         ),
         child: child!,
       ),
-      home: FutureBuilder<({SudokuCatalog catalog, GameProfile profile})>(
+      home: FutureBuilder<_StartupResult>(
         future: _data,
         builder: (context, result) {
-          final data = result.data;
+          final data = result.data?.loaded;
           if (data != null) {
             return _SudokuHome(
               catalog: data.catalog,
@@ -137,9 +183,11 @@ class _SudokuAppState extends State<SudokuApp> {
               showEntry: _showEntry,
             );
           }
-          if (_showEntry || !result.hasError) {
+          if (_showEntry || result.connectionState != ConnectionState.done) {
             return const Scaffold(body: SudokuViewport(child: _startupEntry));
           }
+          final damagedProfile = result.data?.damagedProfile == true;
+          final profileStore = _profileStore;
           return Scaffold(
             body: SudokuViewport(
               child: Center(
@@ -148,11 +196,24 @@ class _SudokuAppState extends State<SudokuApp> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text('Your puzzle could not be loaded.'),
+                      Text(
+                        damagedProfile
+                            ? 'Your settings and records could not be loaded.'
+                            : 'Your puzzle or settings could not be loaded.',
+                        textAlign: TextAlign.center,
+                      ),
                       TextButton(
-                        onPressed: () => setState(() => _data = _loadData()),
+                        onPressed: () => setState(() {
+                          _data = _loadData();
+                        }),
                         child: const Text('Try again'),
                       ),
+                      if (damagedProfile && profileStore != null)
+                        TextButton(
+                          onPressed: () =>
+                              _confirmProfileReset(context, profileStore),
+                          child: const Text('Reset settings and records'),
+                        ),
                     ],
                   ),
                 ),
@@ -220,6 +281,7 @@ class _PuzzleSession {
   final clock = Stopwatch();
   SudokuState previous = const SudokuState();
   PuzzleReplacement? scheduledReplacement;
+  String? snapshotFingerprint;
   int elapsedBase = 0;
   int lastSavedSecond = 0;
 
@@ -274,25 +336,57 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
       GameController(
         catalog: widget.catalog,
         store: store,
-        restoredSnapshot: progress.fingerprint,
-        restoredMistakes: progress.mistakes,
-        restoredHints: progress.hints,
+        restoreProgress: (snapshot) {
+          final fingerprint = snapshot == null
+              ? null
+              : gameSnapshotFingerprint(snapshot);
+          slot.snapshotFingerprint = fingerprint;
+          if (dailyStore == null) _profile.resolveClassicProgress(fingerprint);
+          if (fingerprint == null || fingerprint != progress.fingerprint) {
+            return null;
+          }
+          slot.elapsedBase = progress.elapsed;
+          slot.lastSavedSecond = progress.elapsed;
+          return (mistakes: progress.mistakes, hints: progress.hints);
+        },
         restoredDay: dailyStore == null ? null : _profile.dailyDate,
-        persistSnapshot: dailyStore == null
-            ? null
-            : (snapshot, next) => dailyStore.writeForDay(
-                snapshot,
-                next.day!,
-                progress: PuzzleProgress(
-                  puzzleId: next.game!.puzzleId,
-                  fingerprint: gameSnapshotFingerprint(snapshot),
-                  elapsed: next.session == slot.controller.state.session
-                      ? slot.elapsed
-                      : 0,
-                  mistakes: next.mistakes,
-                  hints: next.hints,
-                ),
-              ),
+        persistSnapshot: (snapshot, next) async {
+          final nextProgress = PuzzleProgress(
+            puzzleId: next.game!.puzzleId,
+            fingerprint: gameSnapshotFingerprint(snapshot),
+            elapsed: next.session == slot.controller.state.session
+                ? slot.elapsed
+                : 0,
+            mistakes: next.mistakes,
+            hints: next.hints,
+          );
+          if (dailyStore == null) {
+            await _profile.writeClassicSnapshot(
+              store,
+              widget.profileStore,
+              snapshot,
+              progress: nextProgress,
+            );
+          } else {
+            await dailyStore.writeForDay(
+              snapshot,
+              next.day!,
+              progress: nextProgress,
+            );
+          }
+          slot.snapshotFingerprint = nextProgress.fingerprint;
+        },
+        resetSnapshot: dailyStore == null
+            ? (snapshot) async {
+                await _profile.writeClassicSnapshot(
+                  store,
+                  widget.profileStore,
+                  snapshot,
+                  progress: null,
+                );
+                slot.snapshotFingerprint = gameSnapshotFingerprint(snapshot);
+              }
+            : null,
       ),
       progress,
     );
@@ -368,9 +462,8 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
         if (active) _showResult = false;
         slot.controller.paused = false;
       } else if (previous.game == null &&
-          (gameSnapshotFingerprint(encodeGame(game)) ==
-                  slot.progress.fingerprint ||
-              (game.isComplete && game.puzzleId == slot.progress.puzzleId))) {
+          game.isComplete &&
+          game.puzzleId == slot.progress.puzzleId) {
         slot.elapsedBase = slot.progress.elapsed;
         slot.lastSavedSecond = slot.elapsedBase;
       }
@@ -420,7 +513,7 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
     final active = state.canContinue;
     slot.progress
       ..puzzleId = active ? game.puzzleId : null
-      ..fingerprint = active ? gameSnapshotFingerprint(encodeGame(game)) : null
+      ..fingerprint = active ? slot.snapshotFingerprint : null
       ..elapsed = active ? slot.elapsed : 0
       ..mistakes = active ? state.mistakes : 0
       ..hints = active ? state.hints : 2;

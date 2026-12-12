@@ -27,9 +27,11 @@ final class PlatformGameStore implements GameStore, GameProfileStore {
   static const _channel = MethodChannel('dev.sudoku.offline/game_store');
 
   @override
-  Future<String?> readSnapshot() async {
+  Future<String?> readSnapshot() => _read('readSnapshot');
+
+  Future<String?> _read(String method) async {
     try {
-      return await _channel.invokeMethod<String>('readSnapshot');
+      return await _channel.invokeMethod<String>(method);
     } on PlatformException catch (error) {
       if (error.code == 'unreadable_save') {
         throw const UnreadableSaveException();
@@ -47,7 +49,7 @@ final class PlatformGameStore implements GameStore, GameProfileStore {
       _channel.invokeMethod<void>('resetSnapshot', snapshot);
 
   @override
-  Future<String?> readProfile() => _channel.invokeMethod<String>('readProfile');
+  Future<String?> readProfile() => _read('readProfile');
 
   @override
   Future<void> writeProfile(String profile) =>
