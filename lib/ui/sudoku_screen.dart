@@ -163,8 +163,6 @@ class SudokuScreen extends StatelessWidget {
               style: TextStyle(color: _error),
             ),
           ),
-        if (!blocked && notes != 0)
-          Text('notes ${_noteDigits(notes).join(', ')}'),
         if (game.historyWasDamaged)
           Semantics(
             liveRegion: true,

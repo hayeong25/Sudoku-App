@@ -187,6 +187,7 @@ void main() {
   testWidgets('narrow large text keeps the board and keypad accessible', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     await tester.binding.setSurfaceSize(const Size(280, 420));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final controller = await _mount(tester, scale: const TextScaler.linear(2));
@@ -204,7 +205,13 @@ void main() {
     await tester.pump();
 
     expect(controller.state.game!.notes[0], 1 << 2);
-    expect(find.text('notes 2'), findsOneWidget);
+    expect(
+      find.descendant(of: _cell(0), matching: find.text('2')),
+      findsOneWidget,
+    );
+    expect(tester.getSemantics(_cell(0)).label, 'Row 1, column 1, notes 2');
+    semantics.dispose();
+    expect(find.text('notes 2'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
