@@ -58,6 +58,20 @@ class SudokuCatalog {
     await rootBundle.loadString('assets/puzzles.json'),
   );
 
+  String dailyId(DateTime day) {
+    final date = DateTime.utc(day.year, day.month, day.day);
+    // Keep published dates stable if more hard puzzles are added.
+    final index = date.difference(DateTime.utc(2026)).inDays % 100;
+    return _activeIds[SudokuDifficulty.hard]![index];
+  }
+
+  SudokuDifficulty difficultyFor(String puzzleId) =>
+      switch (puzzleId.split('-').first) {
+        'easy' => SudokuDifficulty.easy,
+        'hard' => SudokuDifficulty.hard,
+        _ => SudokuDifficulty.medium,
+      };
+
   String nextId(SudokuDifficulty difficulty, String currentId) {
     final options = _activeIds[difficulty]!;
     final current = options.indexOf(currentId);

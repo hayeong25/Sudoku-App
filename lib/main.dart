@@ -477,7 +477,7 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
           if (best == null || slot.elapsed < best)
             _profile.completedDays[day] = slot.elapsed;
         } else {
-          final difficulty = _difficultyFor(game.puzzleId);
+          final difficulty = widget.catalog.difficultyFor(game.puzzleId);
           final best = _profile.bestTimes[difficulty];
           if (best == null || slot.elapsed < best)
             _profile.bestTimes[difficulty] = slot.elapsed;
@@ -557,7 +557,7 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
           ? game.puzzleId
           : day == null
           ? widget.catalog.nextId(difficulty, game.puzzleId)
-          : _dailyPuzzle(day);
+          : widget.catalog.dailyId(day);
       if (shown.canContinue && !retry) {
         final accepted = await showStitchDiscardDialog(
           context,
@@ -587,12 +587,6 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
       _showResult = false;
       _showStorage = true;
     });
-  }
-
-  String _dailyPuzzle(DateTime day) {
-    final date = DateTime.utc(day.year, day.month, day.day);
-    final index = date.difference(DateTime.utc(2026)).inDays % 100 + 1;
-    return 'hard-${index.toString().padLeft(3, '0')}';
   }
 
   void _scheduleReplacement(_PuzzleSession slot) {
@@ -700,7 +694,7 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
   }
 
   String _levelLabel(String id, DateTime? day) =>
-      day == null ? difficultyLabel(_difficultyFor(id)) : 'Daily';
+      day == null ? difficultyLabel(widget.catalog.difficultyFor(id)) : 'Daily';
 
   String _puzzleNumber(String id, DateTime? day) {
     return day == null
@@ -744,7 +738,10 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
           level: _levelLabel(game.puzzleId, state.day),
           puzzle: _puzzleNumber(game.puzzleId, state.day),
           time: _timeLabel(_active.elapsed),
-          onNext: () => _choosePuzzle(_classic, _difficultyFor(game.puzzleId)),
+          onNext: () => _choosePuzzle(
+            _classic,
+            widget.catalog.difficultyFor(game.puzzleId),
+          ),
           onHome: () => _goHome(state.session),
         );
       } else if (play) {
@@ -767,7 +764,7 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
           onHint: () => _controller.hint(state.session),
           onRetry: () => _choosePuzzle(
             _active,
-            _difficultyFor(game.puzzleId),
+            widget.catalog.difficultyFor(game.puzzleId),
             day: state.day,
             retry: true,
           ),
@@ -813,13 +810,6 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
     },
   );
 }
-
-SudokuDifficulty _difficultyFor(String puzzleId) =>
-    switch (puzzleId.split('-').first) {
-      'easy' => SudokuDifficulty.easy,
-      'hard' => SudokuDifficulty.hard,
-      _ => SudokuDifficulty.medium,
-    };
 
 String _timeLabel(int seconds) {
   final minutes = (seconds ~/ 60).toString().padLeft(2, '0');

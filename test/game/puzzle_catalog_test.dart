@@ -51,6 +51,33 @@ void main() {
 
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('daily puzzles follow the published 100-day calendar', () async {
+    final catalog = await SudokuCatalog.load();
+    final dates = {
+      DateTime.utc(2025, 12, 31): 'hard-100',
+      DateTime.utc(2026, 1, 1): 'hard-001',
+      DateTime.utc(2026, 4, 10, 23, 59): 'hard-100',
+      DateTime(2026, 4, 11, 0, 1): 'hard-001',
+      DateTime.utc(2026, 4, 11, 23, 59): 'hard-001',
+    };
+    for (final entry in dates.entries) {
+      expect(catalog.dailyId(entry.key), entry.value, reason: '${entry.key}');
+    }
+  });
+
+  test('all published puzzle IDs retain their difficulty', () async {
+    final catalog = await SudokuCatalog.load();
+    for (final id in ['puzzle-001', 'puzzle-002', 'puzzle-003']) {
+      expect(catalog.difficultyFor(id), SudokuDifficulty.medium, reason: id);
+    }
+    for (final tier in SudokuDifficulty.values) {
+      for (var number = 1; number <= 100; number++) {
+        final id = '${tier.name}-${number.toString().padLeft(3, '0')}';
+        expect(catalog.difficultyFor(id), tier, reason: id);
+      }
+    }
+  });
+
   test(
     'all 303 bundled puzzles have distinct starts and one solution',
     () async {
