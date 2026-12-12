@@ -88,7 +88,7 @@ class StitchEntryScreen extends StatelessWidget {
                     padding: EdgeInsets.symmetric(vertical: 32),
                     child: Column(
                       children: [
-                        _EntryEmblem(),
+                        FittedBox(fit: BoxFit.scaleDown, child: _EntryEmblem()),
                         SizedBox(height: 24),
                         Text(
                           'Cellbirch Sudoku',
@@ -311,6 +311,26 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     final month = DateTime(_selectedDate.year, _selectedDate.month);
     final dayCount = DateUtils.getDaysInMonth(month.year, month.month);
     final sixWeeks = month.weekday - DateTime.monday + dayCount > 35;
+    final compactCards = sixWeeks && widget.canContinue;
+    final logo = Image.asset(
+      'assets/cellbirch_icon.png',
+      width: 34,
+      height: 34,
+      excludeFromSemantics: true,
+    );
+    final titleStyle = _brand.copyWith(
+      fontSize: 18,
+      height: 22 / 18,
+      letterSpacing: -0.375,
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        _IconAction(Icons.bar_chart, 'Stats', widget.onStats),
+        _IconAction(Icons.settings_outlined, 'Settings', widget.onSettings),
+      ],
+    );
     return _Page(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -320,63 +340,75 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
               border: Border(bottom: BorderSide(color: _line)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              spacing: 8,
-              children: [
-                Image.asset(
-                  'assets/cellbirch_icon.png',
-                  width: 34,
-                  height: 34,
-                  excludeFromSemantics: true,
-                ),
-                Expanded(
-                  child: Text(
-                    'Cellbirch Sudoku',
-                    style: _brand.copyWith(
-                      fontSize: 18,
-                      height: 22 / 18,
-                      letterSpacing: -0.375,
-                    ),
-                  ),
-                ),
-                Row(
-                  spacing: 4,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 150) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 4,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        runSpacing: 4,
+                        children: [logo, actions],
+                      ),
+                      FittedBox(
+                        alignment: Alignment.centerLeft,
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Cellbirch\nSudoku',
+                          semanticsLabel: 'Cellbirch Sudoku',
+                          style: titleStyle,
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  spacing: 8,
                   children: [
-                    _IconAction(Icons.bar_chart, 'Stats', widget.onStats),
-                    _IconAction(
-                      Icons.settings_outlined,
-                      'Settings',
-                      widget.onSettings,
+                    logo,
+                    Expanded(
+                      child: Text('Cellbirch Sudoku', style: titleStyle),
                     ),
+                    actions,
                   ],
-                ),
-              ],
+                );
+              },
             ),
           ),
           Expanded(
             child: LayoutBuilder(
-              builder: (context, constraints) => FittedBox(
-                alignment: Alignment.topCenter,
-                fit: BoxFit.scaleDown,
-                child: SizedBox(
-                  width: constraints.maxWidth,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: sixWeeks ? 10 : 12,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: sixWeeks ? 8 : 12,
-                      children: [
-                        if (widget.canContinue) _continueCard(sixWeeks),
-                        _newGameCard(sixWeeks),
-                        _calendarCard(month, dayCount),
-                      ],
-                    ),
+              builder: (context, constraints) {
+                final scroll =
+                    constraints.maxWidth < 320 ||
+                    constraints.maxHeight < 480 ||
+                    MediaQuery.textScalerOf(context).scale(13) > 16;
+                final content = Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: sixWeeks ? 10 : 12,
                   ),
-                ),
-              ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: sixWeeks ? 8 : 12,
+                    children: [
+                      if (widget.canContinue)
+                        _continueCard(sixWeeks, scroll: scroll),
+                      _newGameCard(compactCards, scroll: scroll),
+                      _calendarCard(month, dayCount, scroll: scroll),
+                    ],
+                  ),
+                );
+                if (scroll || !widget.canContinue) {
+                  return SingleChildScrollView(primary: false, child: content);
+                }
+                return FittedBox(
+                  alignment: Alignment.topCenter,
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(width: constraints.maxWidth, child: content),
+                );
+              },
             ),
           ),
         ],
@@ -384,55 +416,63 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     );
   }
 
-  Widget _continueCard(bool sixWeeks) => _Corners(
-    length: 10,
-    child: _Card(
-      child: Column(
-        children: [
-          const _CardHeader(Icons.timelapse, 'IN PROGRESS'),
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: sixWeeks ? 2 : 6,
+  Widget _continueCard(bool sixWeeks, {required bool scroll}) {
+    final level = Semantics(
+      value: '${widget.currentTime}, ${widget.currentFill} of 81 cells filled',
+      child: Text(widget.currentLevel, style: _headline),
+    );
+    final action = _Action(
+      label: 'Continue',
+      playIcon: true,
+      width: scroll ? null : 128,
+      minHeight: scroll ? kMinInteractiveDimension : 0,
+      onTap: widget.onContinue,
+    );
+    return _Corners(
+      length: 10,
+      child: _Card(
+        child: Column(
+          children: [
+            const _CardHeader(Icons.timelapse, 'IN PROGRESS'),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: sixWeeks ? 2 : 6,
+              ),
+              child: scroll
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: [level, action],
+                    )
+                  : Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(child: level),
+                        action,
+                      ],
+                    ),
             ),
-            child: Row(
-              spacing: 12,
-              children: [
-                Expanded(
-                  child: Semantics(
-                    value:
-                        '${widget.currentTime}, ${widget.currentFill} of 81 cells filled',
-                    child: Text(widget.currentLevel, style: _headline),
-                  ),
-                ),
-                _Action(
-                  label: 'Continue',
-                  playIcon: true,
-                  width: 128,
-                  onTap: widget.onContinue,
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _newGameCard(bool sixWeeks) => _Card(
+  Widget _newGameCard(bool compact, {required bool scroll}) => _Card(
+    key: const ValueKey('new-game-card'),
     child: Column(
       children: [
         const _CardHeader(Icons.add_circle_outline, 'NEW GAME'),
         Padding(
           padding: EdgeInsets.symmetric(
             horizontal: 12,
-            vertical: sixWeeks ? 4 : 8,
+            vertical: compact ? 4 : 8,
           ),
           child: LayoutBuilder(
-            builder: (context, constraints) {
-              final selector = _difficultySelector();
-              if (constraints.maxWidth < 306 ||
-                  MediaQuery.textScalerOf(context).scale(13) > 16) {
+            builder: (_, constraints) {
+              final selector = _difficultySelector(stacked: scroll);
+              if (scroll || constraints.maxWidth < 306) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 8,
@@ -442,6 +482,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
                       key: const ValueKey('new-game-play'),
                       label: 'Play',
                       playIcon: true,
+                      minHeight: scroll ? kMinInteractiveDimension : 0,
                       onTap: _play,
                     ),
                   ],
@@ -467,57 +508,82 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     ),
   );
 
-  Widget _difficultySelector() => Semantics(
-    label: 'Select Difficulty',
-    explicitChildNodes: true,
-    child: Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        border: Border.all(color: _line),
-        borderRadius: BorderRadius.circular(2),
-      ),
-      child: Row(
-        children: [
-          for (final (difficulty, label) in const [
-            (SudokuDifficulty.easy, 'Easy'),
-            (SudokuDifficulty.medium, 'Normal'),
-            (SudokuDifficulty.hard, 'Hard'),
-          ]) ...[
-            if (difficulty != SudokuDifficulty.easy)
-              const ColoredBox(
-                color: _line,
-                child: SizedBox(width: 1, height: 34),
-              ),
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: _difficulty == difficulty,
-                child: Material(
-                  color: _difficulty == difficulty ? _mintPanel : _panel,
-                  child: InkWell(
-                    onTap: () => setState(() => _difficulty = difficulty),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        style: _label.copyWith(
-                          color: _difficulty == difficulty ? _mint : _muted,
-                        ),
+  Widget _difficultySelector({required bool stacked}) {
+    final choices = [
+      for (final (difficulty, label) in const [
+        (SudokuDifficulty.easy, 'Easy'),
+        (SudokuDifficulty.medium, 'Normal'),
+        (SudokuDifficulty.hard, 'Hard'),
+      ])
+        Semantics(
+          button: true,
+          selected: _difficulty == difficulty,
+          child: Material(
+            color: _difficulty == difficulty ? _mintPanel : _panel,
+            child: InkWell(
+              onTap: () => setState(() => _difficulty = difficulty),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: stacked ? kMinInteractiveDimension : 0,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  child: Center(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: _label.copyWith(
+                        color: _difficulty == difficulty ? _mint : _muted,
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ],
-        ],
+          ),
+        ),
+    ];
+    return Semantics(
+      label: 'Select Difficulty',
+      explicitChildNodes: true,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          border: Border.all(color: _line),
+          borderRadius: BorderRadius.circular(2),
+        ),
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 0; index < choices.length; index++) ...[
+                    if (index > 0)
+                      const ColoredBox(
+                        color: _line,
+                        child: SizedBox(height: 1),
+                      ),
+                    choices[index],
+                  ],
+                ],
+              )
+            : Row(
+                children: [
+                  for (var index = 0; index < choices.length; index++) ...[
+                    if (index > 0)
+                      const ColoredBox(
+                        color: _line,
+                        child: SizedBox(width: 1, height: 34),
+                      ),
+                    Expanded(child: choices[index]),
+                  ],
+                ],
+              ),
       ),
-    ),
-  );
+    );
+  }
 
   void _moveMonth(int direction, DateTime today) {
     final first = DateTime(_selectedDate.year, _selectedDate.month + direction);
@@ -531,7 +597,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     });
   }
 
-  Widget _calendarCard(DateTime month, int dayCount) {
+  Widget _calendarCard(DateTime month, int dayCount, {required bool scroll}) {
     const months = [
       'JAN',
       'FEB',
@@ -585,7 +651,34 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
           ? 'Replay'
           : 'Play',
       playIcon: true,
+      minHeight: scroll ? kMinInteractiveDimension : 0,
       onTap: () => widget.onDaily(_selectedDate),
+    );
+    final previousMonth = _IconAction(
+      Icons.chevron_left,
+      'Previous month',
+      () => _moveMonth(-1, today),
+      size: scroll ? kMinInteractiveDimension : 28,
+    );
+    final nextMonth = _IconAction(
+      Icons.chevron_right,
+      'Next month',
+      DateUtils.isSameMonth(month, today) ? null : () => _moveMonth(1, today),
+      size: scroll ? kMinInteractiveDimension : 28,
+    );
+    final monthLabel = Text(
+      '${month.year}.${month.month.toString().padLeft(2, '0')}',
+      textAlign: TextAlign.center,
+      style: _mono.copyWith(color: _ink),
+    );
+    Widget dayTile(int day) => _calendarDay(
+      month,
+      day,
+      dayCount,
+      today,
+      completed,
+      activeDay,
+      height: scroll ? kMinInteractiveDimension : 40,
     );
 
     return _Card(
@@ -595,82 +688,82 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
           _CardHeader(
             Icons.today_outlined,
             'DAILY',
-            trailing: Row(
-              spacing: 4,
-              children: [
-                _IconAction(
-                  Icons.chevron_left,
-                  'Previous month',
-                  () => _moveMonth(-1, today),
-                  size: 28,
-                ),
-                Text(
-                  '${month.year}.${month.month.toString().padLeft(2, '0')}',
-                  style: _mono.copyWith(color: _ink),
-                ),
-                _IconAction(
-                  Icons.chevron_right,
-                  'Next month',
-                  DateUtils.isSameMonth(month, today)
-                      ? null
-                      : () => _moveMonth(1, today),
-                  size: 28,
-                ),
-              ],
-            ),
+            stackTrailing: scroll,
+            trailing: scroll
+                ? Column(
+                    spacing: 4,
+                    children: [
+                      monthLabel,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 2,
+                        runSpacing: 4,
+                        children: [previousMonth, nextMonth],
+                      ),
+                    ],
+                  )
+                : Row(
+                    spacing: 4,
+                    children: [previousMonth, monthLabel, nextMonth],
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(
-              spacing: 4,
-              children: [
-                Row(
-                  spacing: 4,
-                  children: [
-                    for (final weekday in const [
-                      'M',
-                      'T',
-                      'W',
-                      'T',
-                      'F',
-                      'S',
-                      'S',
-                    ])
-                      Expanded(
-                        child: Text(
-                          weekday,
-                          textAlign: TextAlign.center,
-                          style: _mono,
+            child: scroll
+                ? Wrap(
+                    spacing: 2,
+                    runSpacing: 4,
+                    children: [
+                      for (var day = 1; day <= dayCount; day++)
+                        SizedBox(
+                          width: kMinInteractiveDimension,
+                          child: dayTile(day),
                         ),
-                      ),
-                  ],
-                ),
-                for (var week = 0; week * 7 < offset + dayCount; week++)
-                  Row(
+                    ],
+                  )
+                : Column(
                     spacing: 4,
                     children: [
-                      for (var column = 0; column < 7; column++)
-                        Expanded(
-                          child: _calendarDay(
-                            month,
-                            week * 7 + column - offset + 1,
-                            dayCount,
-                            today,
-                            completed,
-                            activeDay,
-                          ),
+                      Row(
+                        spacing: 4,
+                        children: [
+                          for (final weekday in const [
+                            'M',
+                            'T',
+                            'W',
+                            'T',
+                            'F',
+                            'S',
+                            'S',
+                          ])
+                            Expanded(
+                              child: Text(
+                                weekday,
+                                textAlign: TextAlign.center,
+                                style: _mono,
+                              ),
+                            ),
+                        ],
+                      ),
+                      for (var week = 0; week * 7 < offset + dayCount; week++)
+                        Row(
+                          spacing: 4,
+                          children: [
+                            for (var column = 0; column < 7; column++)
+                              Expanded(
+                                child: dayTile(week * 7 + column - offset + 1),
+                              ),
+                          ],
                         ),
                     ],
                   ),
-              ],
-            ),
           ),
           Container(
             decoration: const BoxDecoration(
               border: Border(top: BorderSide(color: _line)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: MediaQuery.textScalerOf(context).scale(13) > 16
+            child: scroll
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 8,
@@ -695,8 +788,9 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     int dayCount,
     DateTime today,
     Map<DateTime, String> completed,
-    DateTime? activeDay,
-  ) {
+    DateTime? activeDay, {
+    required double height,
+  }) {
     if (day < 1 || day > dayCount) return const SizedBox.shrink();
     final date = DateTime(month.year, month.month, day);
     final inProgress = date == activeDay;
@@ -704,6 +798,13 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     final isToday = date == today;
     final future = date.isAfter(today);
     final selected = date == _selectedDate;
+    final status = [
+      if (isToday) 'Today',
+      if (inProgress)
+        'In progress'
+      else if (solved)
+        'Solved, ${completed[date]}',
+    ];
     final fill = inProgress
         ? _raised
         : solved
@@ -738,13 +839,13 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
       selected: selected,
       enabled: !future,
       label: MaterialLocalizations.of(context).formatFullDate(date),
-      value: inProgress ? 'In progress' : null,
+      value: status.isEmpty ? null : status.join(', '),
       child: Material(
         color: fill,
         child: InkWell(
           onTap: future ? null : () => setState(() => _selectedDate = date),
           child: SizedBox(
-            height: 40,
+            height: height,
             child: Ink(
               decoration: BoxDecoration(border: border),
               child: Stack(
@@ -807,7 +908,7 @@ class _Page extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.child});
+  const _Card({required this.child, super.key});
 
   final Widget child;
 
@@ -822,11 +923,17 @@ class _Card extends StatelessWidget {
 }
 
 class _CardHeader extends StatelessWidget {
-  const _CardHeader(this.icon, this.label, {this.trailing});
+  const _CardHeader(
+    this.icon,
+    this.label, {
+    this.trailing,
+    this.stackTrailing = false,
+  });
 
   final IconData icon;
   final String label;
   final Widget? trailing;
+  final bool stackTrailing;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -838,12 +945,18 @@ class _CardHeader extends StatelessWidget {
       color: _strip,
       border: Border(bottom: BorderSide(color: _line)),
     ),
-    child: Row(
-      children: [
-        Expanded(child: _CardLabel(icon, label)),
-        if (trailing case final controls?) controls,
-      ],
-    ),
+    child: stackTrailing
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
+            children: [_CardLabel(icon, label), ?trailing],
+          )
+        : Row(
+            children: [
+              Expanded(child: _CardLabel(icon, label)),
+              ?trailing,
+            ],
+          ),
   );
 }
 
@@ -871,6 +984,7 @@ class _Action extends StatelessWidget {
     this.playIcon = false,
     this.primary = true,
     this.width,
+    this.minHeight = 0,
   });
 
   final String label;
@@ -878,38 +992,46 @@ class _Action extends StatelessWidget {
   final bool playIcon;
   final bool primary;
   final double? width;
+  final double minHeight;
 
   @override
   Widget build(BuildContext context) {
     final color = primary ? _darkInk : _ink;
-    return SizedBox(
-      width: width,
-      child: Material(
-        color: primary ? _mint : _strip,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(2),
-          side: BorderSide(color: primary ? _mint : _line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Semantics(
-          button: true,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 4,
-                children: [
-                  if (playIcon) Icon(Icons.play_arrow, color: color, size: 20),
-                  Flexible(
-                    child: Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: _label.copyWith(color: color),
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: SizedBox(
+        width: width,
+        child: Material(
+          color: primary ? _mint : _strip,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(2),
+            side: BorderSide(color: primary ? _mint : _line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Semantics(
+            button: true,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 9,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 4,
+                  children: [
+                    if (playIcon)
+                      Icon(Icons.play_arrow, color: color, size: 20),
+                    Flexible(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: _label.copyWith(color: color),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

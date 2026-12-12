@@ -259,41 +259,34 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
         onTap: () => widget.onToggle(setting),
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
-            spacing: 12,
-            children: [
-              Icon(icon, size: 20, color: iconColor),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: _title),
-                    if (description != null)
-                      Text(
-                        description,
-                        style: _body.copyWith(fontSize: 12, height: 14 / 12),
-                      ),
-                  ],
-                ),
+          child: _SettingsRow(
+            leading: Icon(icon, size: 20, color: iconColor),
+            label: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: _title),
+                if (description != null)
+                  Text(
+                    description,
+                    style: _body.copyWith(fontSize: 12, height: 14 / 12),
+                  ),
+              ],
+            ),
+            trailing: AnimatedContainer(
+              duration: const Duration(milliseconds: 80),
+              width: 48,
+              height: 24,
+              padding: const EdgeInsets.all(3),
+              alignment: enabled ? Alignment.centerRight : Alignment.centerLeft,
+              decoration: BoxDecoration(
+                color: enabled ? _mint : _switchOff,
+                border: Border.all(color: enabled ? _mint : _rule),
               ),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 80),
-                width: 48,
-                height: 24,
-                padding: const EdgeInsets.all(3),
-                alignment: enabled
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                decoration: BoxDecoration(
-                  color: enabled ? _mint : _switchOff,
-                  border: Border.all(color: enabled ? _mint : _rule),
-                ),
-                child: SizedBox.square(
-                  dimension: 16,
-                  child: ColoredBox(color: enabled ? _onMint : _muted),
-                ),
+              child: SizedBox.square(
+                dimension: 16,
+                child: ColoredBox(color: enabled ? _onMint : _muted),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -462,31 +455,63 @@ class _ConsoleBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = this.title;
     final trailing = this.trailing;
+    final leadingBox = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 36),
+      child: Center(widthFactor: 1, child: leading),
+    );
+    final heading = title == null
+        ? null
+        : Semantics(header: true, child: Text(title, style: _headline));
+    final version = trailing == null
+        ? null
+        : Text(trailing, textAlign: TextAlign.end, style: _meta);
     return Container(
       decoration: const BoxDecoration(border: Border(bottom: _ruleSide)),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        spacing: 8,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 36),
-            child: Center(widthFactor: 1, child: leading),
-          ),
-          if (title != null)
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(title, style: _headline),
-              ),
-            ),
-          if (trailing != null)
-            Flexible(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Text(trailing, textAlign: TextAlign.end, style: _meta),
-              ),
-            ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 150 && heading != null) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    leadingBox,
+                    if (version != null)
+                      Expanded(
+                        child: FittedBox(
+                          alignment: Alignment.centerRight,
+                          fit: BoxFit.scaleDown,
+                          child: version,
+                        ),
+                      ),
+                  ],
+                ),
+                FittedBox(
+                  alignment: Alignment.centerLeft,
+                  fit: BoxFit.scaleDown,
+                  child: heading,
+                ),
+              ],
+            );
+          }
+          return Row(
+            spacing: 8,
+            children: [
+              leadingBox,
+              if (heading != null) Expanded(child: heading),
+              if (version != null)
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: version,
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -622,6 +647,45 @@ class _CompleteAction extends StatelessWidget {
   }
 }
 
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({
+    required this.leading,
+    required this.label,
+    required this.trailing,
+  });
+
+  final Widget leading;
+  final Widget label;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth < 130) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 4,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [leading, trailing],
+            ),
+            label,
+          ],
+        );
+      }
+      return Row(
+        spacing: 12,
+        children: [
+          leading,
+          Expanded(child: label),
+          trailing,
+        ],
+      );
+    },
+  );
+}
+
 class _SettingsAction extends StatelessWidget {
   const _SettingsAction({
     required this.label,
@@ -645,18 +709,13 @@ class _SettingsAction extends StatelessWidget {
         onTap: onPressed,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
-            spacing: 12,
-            children: [
-              Icon(leading, size: 20, color: iconColor),
-              Expanded(
-                child: Text(
-                  label,
-                  style: destructive ? _title.copyWith(color: _error) : _title,
-                ),
-              ),
-              Icon(Icons.chevron_right, size: 18, color: iconColor),
-            ],
+          child: _SettingsRow(
+            leading: Icon(leading, size: 20, color: iconColor),
+            label: Text(
+              label,
+              style: destructive ? _title.copyWith(color: _error) : _title,
+            ),
+            trailing: Icon(Icons.chevron_right, size: 18, color: iconColor),
           ),
         ),
       ),

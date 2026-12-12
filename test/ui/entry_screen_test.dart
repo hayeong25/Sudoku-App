@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sudoku_offline/game/game_controller.dart';
 import 'package:sudoku_offline/game/puzzle_catalog.dart';
 import 'package:sudoku_offline/ui/stitch_home.dart';
+import 'package:sudoku_offline/ui/stitch_secondary.dart';
 import 'package:sudoku_offline/ui/storage_screen.dart';
 import 'package:sudoku_offline/ui/sudoku_dialogs.dart';
 
@@ -60,6 +61,7 @@ void main() {
 
       final dailyAction = find.byKey(const ValueKey('daily-action'));
       final newGame = find.text('NEW GAME');
+      final newGameCard = find.byKey(const ValueKey('new-game-card'));
       final nextMonth = find.byTooltip('Next month');
       expect(find.byType(Scrollable), findsNothing);
       expect(dailyAction.hitTestable(), findsOneWidget);
@@ -72,21 +74,109 @@ void main() {
       expect(find.text('31').hitTestable(), findsOneWidget);
       expect(find.text('Go to unfinished daily puzzle'), findsNothing);
       final compactTop = tester.getTopLeft(newGame).dy;
+      final compactHeight = tester.getRect(newGameCard).height;
 
       await tester.tap(find.byTooltip('Previous month'));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(newGame).dy, greaterThan(compactTop));
+      expect(tester.getRect(newGameCard).height, greaterThan(compactHeight));
       expect(dailyAction.hitTestable(), findsOneWidget);
     },
   );
 
-  testWidgets('home controls remain reachable with large text', (tester) async {
+  testWidgets('new game keeps its height without classic progress', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in [const Size(411, 659), const Size(322, 560)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(size),
+          home: Scaffold(
+            body: _home(
+              canContinue: false,
+              onContinue: () {},
+              onPlay: (_) {},
+              currentDaily: DateTime(2021, 4, 30),
+            ),
+          ),
+        ),
+      );
+      final newGame = find.byKey(const ValueKey('new-game-card'));
+      final aprilHeight = tester.getRect(newGame).height;
+      expect(find.text('2021.04'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pumpAndSettle();
+      expect(find.text('2021.05'), findsOneWidget);
+      expect(tester.getRect(newGame).height, closeTo(aprilHeight, 0.01));
+
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      if (size.width == 411) {
+        expect(scroll.position.maxScrollExtent, 0);
+      } else {
+        expect(scroll.position.maxScrollExtent, greaterThan(0));
+      }
+      final dailyAction = find.byKey(const ValueKey('daily-action'));
+      await tester.ensureVisible(dailyAction);
+      await tester.pumpAndSettle();
+      expect(dailyAction.hitTestable(), findsOneWidget);
+    }
+  });
+
+  testWidgets('daily dates expose progress to assistive technology', (
+    tester,
+  ) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final solved = DateTime(today.year, today.month, 0);
+    final inProgress = DateTime(solved.year, solved.month, solved.day - 1);
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: _home(
+              canContinue: false,
+              onContinue: () {},
+              onPlay: (_) {},
+              currentDaily: inProgress,
+              completedDays: {solved: '04:52'},
+            ),
+          ),
+        ),
+      );
+
+      final localizations = MaterialLocalizations.of(
+        tester.element(find.text('DAILY')),
+      );
+      String stateOf(DateTime day) => tester
+          .getSemantics(
+            find.bySemanticsLabel(localizations.formatFullDate(day)),
+          )
+          .value;
+
+      expect(stateOf(inProgress), 'In progress');
+      expect(stateOf(solved), 'Solved, 04:52');
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pumpAndSettle();
+      expect(stateOf(today), 'Today');
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('short home preserves large text and usable game targets', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(320, 345);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     SudokuDifficulty? chosen;
+    DateTime? openedDaily;
+    final savedDaily = DateTime(2021, 2, 28);
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
@@ -99,6 +189,8 @@ void main() {
             canContinue: true,
             onContinue: () {},
             onPlay: (value) => chosen = value,
+            onDaily: (day) => openedDaily = day,
+            currentDaily: savedDaily,
           ),
         ),
       ),
@@ -108,9 +200,107 @@ void main() {
     await tester.tap(find.text('Hard'));
     final play = find.byKey(const ValueKey('new-game-play'));
     await tester.ensureVisible(play);
+    expect(tester.getRect(play).height, greaterThanOrEqualTo(48));
     await tester.tap(play);
     expect(chosen, SudokuDifficulty.hard);
+
+    final previous = find.byTooltip('Previous month');
+    await tester.ensureVisible(previous);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(previous).size, const Size(48, 48));
+    await tester.tap(previous);
+    await tester.pumpAndSettle();
+    expect(find.text('2021.01'), findsOneWidget);
+
+    final day = find.ancestor(
+      of: find.text('15'),
+      matching: find.byType(InkWell),
+    );
+    await tester.ensureVisible(day);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(day).size, const Size(48, 48));
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+
+    final daily = find.byKey(const ValueKey('daily-action'));
+    await tester.ensureVisible(daily);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(daily).height, greaterThanOrEqualTo(48));
+    expect(daily.hitTestable(), findsOneWidget);
+    await tester.tap(daily);
+    expect(openedDaily, DateTime(2021, 1, 15));
+    expect(find.byType(Scrollable), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('home navigation fits a very narrow pane with large text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(150, 400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(3.5)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: _home(canContinue: true, onContinue: () {}, onPlay: (_) {}),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('Stats').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Settings').hitTestable(), findsOneWidget);
+    expect(find.byType(Scrollable), findsOneWidget);
+    final daily = find.byKey(const ValueKey('daily-action'));
+    await tester.ensureVisible(daily);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(daily).width, greaterThanOrEqualTo(48));
+    expect(tester.getRect(daily).height, greaterThanOrEqualTo(48));
+    expect(daily.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('entry and settings fit a very narrow pane with large text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(150, 400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Widget app(Widget screen) => MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: const TextScaler.linear(3.5)),
+        child: child!,
+      ),
+      home: Scaffold(body: screen),
+    );
+
+    await tester.pumpWidget(app(const StitchEntryScreen(version: 'v0.2.0')));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Cellbirch Sudoku'), findsOneWidget);
+
+    var changes = 0;
+    await tester.pumpWidget(
+      app(
+        StitchSettingsScreen(
+          version: 'v0.2.0',
+          enabled: const {},
+          onToggle: (_) => changes++,
+          onResetStats: () {},
+          onPrivacy: () {},
+          onBack: () {},
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final sound = find.text('Sound');
+    await tester.ensureVisible(sound);
+    await tester.pumpAndSettle();
+    await tester.tap(sound);
+    expect(changes, 1);
+    expect(find.byTooltip('Back to Home').hitTestable(), findsOneWidget);
   });
 
   testWidgets('storage only offers destructive reset for unreadable data', (
@@ -251,17 +441,19 @@ Widget _home({
   required bool canContinue,
   required VoidCallback onContinue,
   required ValueChanged<SudokuDifficulty> onPlay,
+  ValueChanged<DateTime>? onDaily,
   DateTime? currentDaily,
+  Map<DateTime, String> completedDays = const {},
 }) => StitchHomeScreen(
   canContinue: canContinue,
   currentLevel: 'Normal · #084',
   currentTime: '04:52',
   currentFill: 35,
-  completedDays: const {},
+  completedDays: completedDays,
   currentDaily: currentDaily,
   onContinue: onContinue,
   onPlay: onPlay,
-  onDaily: (_) {},
+  onDaily: onDaily ?? (_) {},
   onStats: () {},
   onSettings: () {},
 );

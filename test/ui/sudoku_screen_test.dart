@@ -17,7 +17,12 @@ class _MemoryStore implements GameStore {
   Future<void> resetSnapshot(String snapshot) async {}
 }
 
-Future<GameController> _mount(WidgetTester tester, {TextScaler? scale}) async {
+Future<GameController> _mount(
+  WidgetTester tester, {
+  TextScaler? scale,
+  String elapsed = '00:00',
+  VoidCallback? onPause,
+}) async {
   final catalog = await tester.runAsync(SudokuCatalog.load);
   final controller = GameController(catalog: catalog!, store: _MemoryStore());
   await controller.ready;
@@ -35,6 +40,8 @@ Future<GameController> _mount(WidgetTester tester, {TextScaler? scale}) async {
                 state: controller.state,
                 controller: controller,
                 onBack: () {},
+                elapsed: elapsed,
+                onPause: onPause,
               ),
             ),
           ),
@@ -66,6 +73,30 @@ void main() {
     expect(last.left, greaterThan(first.right));
     expect(last.bottom, lessThanOrEqualTo(658));
   });
+
+  for (final scale in [2.0, 3.5]) {
+    testWidgets('play header fits at 150dp with ${scale}x text', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(150, 400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var pauses = 0;
+      await _mount(
+        tester,
+        scale: TextScaler.linear(scale),
+        elapsed: '150:00',
+        onPause: () => pauses++,
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
+      expect(find.text('150:00').hitTestable(), findsOneWidget);
+      final pause = find.byTooltip('Pause').hitTestable();
+      expect(pause, findsOneWidget);
+      await tester.tap(pause);
+      expect(pauses, 1);
+    });
+  }
 
   testWidgets('landscape keeps all nine rows on screen', (tester) async {
     await tester.binding.setSurfaceSize(const Size(680, 380));

@@ -140,15 +140,20 @@ class SudokuScreen extends StatelessWidget {
               children: [
                 const Icon(Icons.close, size: 14, color: _mint),
                 const SizedBox(width: 4),
-                Text(
-                  '$mistakes/3',
-                  style: const TextStyle(
-                    fontFamily: _mono,
-                    fontSize: 12,
-                    height: 16 / 12,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: .2,
-                    color: _mint,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '$mistakes/3',
+                      style: const TextStyle(
+                        fontFamily: _mono,
+                        fontSize: 12,
+                        height: 16 / 12,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: .2,
+                        color: _mint,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -218,6 +223,7 @@ class SudokuScreen extends StatelessWidget {
                         context,
                         number.isEmpty ? level : '$level · $number',
                         canPause: !failed && !game.isComplete,
+                        compact: width < 224,
                       ),
                       Expanded(
                         child: _PlayBody(
@@ -241,33 +247,17 @@ class SudokuScreen extends StatelessWidget {
     BuildContext context,
     String title, {
     required bool canPause,
-  }) => DecoratedBox(
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: _outline)),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          _headerButton('Back', Icons.arrow_back, onBack, bordered: true),
-          const SizedBox(width: 8),
-          Expanded(
+    required bool compact,
+  }) {
+    final timer = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.schedule, size: 14, color: _muted),
+        const SizedBox(width: 4),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 15,
-                height: 20 / 15,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (showTimer) ...[
-            const Icon(Icons.schedule, size: 14, color: _muted),
-            const SizedBox(width: 4),
-            Text(
               elapsed,
               textScaler: MediaQuery.textScalerOf(context)
                   .clamp(maxScaleFactor: 1.3),
@@ -280,17 +270,51 @@ class SudokuScreen extends StatelessWidget {
                 letterSpacing: .2,
               ),
             ),
-            const SizedBox(width: 12),
-          ],
-          _headerButton(
-            paused && canPause ? 'Resume' : 'Pause',
-            paused && canPause ? Icons.play_arrow : Icons.pause,
-            canPause ? (paused ? onResume : onPause) : null,
           ),
-        ],
+        ),
+      ],
+    );
+    final controls = Row(
+      children: [
+        _headerButton('Back', Icons.arrow_back, onBack, bordered: true),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 15,
+              height: 20 / 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (showTimer && !compact) ...[timer, const SizedBox(width: 12)],
+        _headerButton(
+          paused && canPause ? 'Resume' : 'Pause',
+          paused && canPause ? Icons.play_arrow : Icons.pause,
+          canPause ? (paused ? onResume : onPause) : null,
+        ),
+      ],
+    );
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: _outline)),
       ),
-    ),
-  );
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: compact && showTimer
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [controls, timer],
+              )
+            : controls,
+      ),
+    );
+  }
 
   Widget _overlay(bool complete) {
     final failed = !complete && mistakes >= 3;
