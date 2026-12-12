@@ -25,7 +25,10 @@ void main() {
       );
 
       await tester.pumpWidget(app(false));
-      expect(find.text('Cellbirch Sudoku'), findsOneWidget);
+      final title = find.text('Cellbirch Sudoku');
+      expect(tester.widget<Text>(title).style?.fontSize, 18);
+      final logo = tester.widget<Image>(find.byType(Image));
+      expect((logo.image as AssetImage).assetName, 'assets/cellbirch_icon.png');
       expect(find.text('Continue'), findsNothing);
       await tester.tap(find.text('Normal'));
       await tester.tap(find.byKey(const ValueKey('new-game-play')));

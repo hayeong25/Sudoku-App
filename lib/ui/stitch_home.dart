@@ -320,14 +320,20 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
             child: Row(
               spacing: 8,
               children: [
-                const ColoredBox(
-                  color: _mint,
-                  child: SizedBox.square(dimension: 10),
+                Image.asset(
+                  'assets/cellbirch_icon.png',
+                  width: 34,
+                  height: 34,
+                  excludeFromSemantics: true,
                 ),
                 Expanded(
                   child: Text(
                     'Cellbirch Sudoku',
-                    style: _brand.copyWith(letterSpacing: -0.375),
+                    style: _brand.copyWith(
+                      fontSize: 18,
+                      height: 22 / 18,
+                      letterSpacing: -0.375,
+                    ),
                   ),
                 ),
                 Row(
@@ -369,7 +375,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
         children: [
           const _CardHeader(Icons.timelapse, 'IN PROGRESS'),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               spacing: 12,
               children: [
@@ -399,7 +405,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
       children: [
         const _CardHeader(Icons.add_circle_outline, 'NEW GAME'),
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final selector = _difficultySelector();
@@ -599,7 +605,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Column(
               spacing: 4,
               children: [
@@ -648,7 +654,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
             decoration: const BoxDecoration(
               border: Border(top: BorderSide(color: _line)),
             ),
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
