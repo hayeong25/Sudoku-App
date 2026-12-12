@@ -138,6 +138,20 @@ void main() {
     );
     expect(find.text('Reset Stats').hitTestable(), findsOneWidget);
     final gameplay = find.text('GAMEPLAY');
+    Rect panelBounds(Finder label) => tester.getRect(
+      find.ancestor(
+        of: label,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.shape is Border,
+        ),
+      ),
+    );
+    final gameplayPanel = panelBounds(gameplay);
+    final soundPanel = panelBounds(find.text('SOUND & HAPTICS'));
+    final helpPanel = panelBounds(find.text('How to Play'));
+    expect(soundPanel.top - gameplayPanel.bottom, 12);
+    expect(helpPanel.top - soundPanel.bottom, 12);
+
     final beforeDrag = tester.getRect(gameplay);
     await tester.drag(scroll, const Offset(0, 100));
     await tester.pumpAndSettle();

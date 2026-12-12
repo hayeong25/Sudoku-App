@@ -373,46 +373,48 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
               ),
             ],
           ),
-        ],
-      ),
-      bottom: _Panel(
-        children: [
-          Semantics(
-            expanded: _guideOpen,
-            child: _SettingsAction(
-              label: 'How to Play',
-              leading: Icons.menu_book_outlined,
-              trailing: _guideOpen ? Icons.expand_more : Icons.chevron_right,
-              onPressed: () => setState(() => _guideOpen = !_guideOpen),
-            ),
-          ),
-          if (_guideOpen) ...[
-            const _Divider(),
-            const ColoredBox(
-              color: _raised,
-              child: Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
-                  'Fill every row, column, and 3×3 box with digits 1–9 without repeating any number.',
-                  style: _body,
+          _Panel(
+            children: [
+              Semantics(
+                expanded: _guideOpen,
+                child: _SettingsAction(
+                  label: 'How to Play',
+                  leading: Icons.menu_book_outlined,
+                  trailing: _guideOpen
+                      ? Icons.expand_more
+                      : Icons.chevron_right,
+                  onPressed: () => setState(() => _guideOpen = !_guideOpen),
                 ),
               ),
-            ),
-          ],
-          if (widget.onPrivacy != null) ...[
-            const _Divider(),
-            _SettingsAction(
-              label: 'Privacy Policy',
-              leading: Icons.privacy_tip_outlined,
-              onPressed: widget.onPrivacy!,
-            ),
-          ],
-          const _Divider(),
-          _SettingsAction(
-            label: resetLabel,
-            leading: Icons.delete_outline,
-            onPressed: _resetStats,
-            destructive: true,
+              if (_guideOpen) ...[
+                const _Divider(),
+                const ColoredBox(
+                  color: _raised,
+                  child: Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text(
+                      'Fill every row, column, and 3×3 box with digits 1–9 without repeating any number.',
+                      style: _body,
+                    ),
+                  ),
+                ),
+              ],
+              if (widget.onPrivacy != null) ...[
+                const _Divider(),
+                _SettingsAction(
+                  label: 'Privacy Policy',
+                  leading: Icons.privacy_tip_outlined,
+                  onPressed: widget.onPrivacy!,
+                ),
+              ],
+              const _Divider(),
+              _SettingsAction(
+                label: resetLabel,
+                leading: Icons.delete_outline,
+                onPressed: _resetStats,
+                destructive: true,
+              ),
+            ],
           ),
         ],
       ),
