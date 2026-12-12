@@ -131,7 +131,11 @@ void main() {
     final scroll = find.byType(Scrollable);
     final position = tester.state<ScrollableState>(scroll).position;
     expect(position.maxScrollExtent, 0);
-    expect(find.text('Privacy policy').hitTestable(), findsOneWidget);
+    expect(find.text('Privacy Policy').hitTestable(), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Sound')).dy,
+      lessThan(tester.getTopLeft(find.text('Haptics')).dy),
+    );
     expect(find.text('Reset Stats').hitTestable(), findsOneWidget);
     final gameplay = find.text('GAMEPLAY');
     final beforeDrag = tester.getRect(gameplay);
@@ -167,7 +171,7 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
 
-    final privacy = find.text('Privacy policy');
+    final privacy = find.text('Privacy Policy');
     expect(privacy, findsOneWidget);
     await tester.ensureVisible(privacy);
     await tester.tap(privacy);

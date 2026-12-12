@@ -55,7 +55,7 @@ Future<void> showPrivacyDialog(
     anchorPoint: anchorPoint,
     builder: (dialogContext) => AlertDialog(
       scrollable: true,
-      title: const Text('Privacy policy'),
+      title: const Text('Privacy Policy'),
       content: Text(
         'This app works offline without an account, ads, or analytics. '
         'It does not collect or send personal data. '

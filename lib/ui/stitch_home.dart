@@ -549,7 +549,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
           inProgress
               ? 'IN PROGRESS'
               : solved
-              ? 'CLEARED · $clearTime'
+              ? 'SOLVED · $clearTime'
               : isToday
               ? 'TODAY'
               : 'UNSOLVED',
@@ -674,7 +674,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
                       onPressed: () =>
                           setState(() => _selectedDate = activeDay),
                       child: Text(
-                        'Go to in-progress day',
+                        'Go to unfinished daily puzzle',
                         textAlign: TextAlign.center,
                         style: _label.copyWith(color: _mint),
                       ),

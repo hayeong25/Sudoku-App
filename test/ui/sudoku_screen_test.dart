@@ -157,7 +157,7 @@ void main() {
           find.bySemanticsLabel('Row 1, column 1, 8, conflicting number'),
           findsOneWidget,
         );
-        expect(find.text('Underlined numbers repeat'), findsOneWidget);
+        expect(find.text('Underlined numbers are duplicates'), findsOneWidget);
         expect(find.byKey(const ValueKey('conflict-0')), findsOneWidget);
         expect(find.byKey(const ValueKey('conflict-3')), findsOneWidget);
       } finally {

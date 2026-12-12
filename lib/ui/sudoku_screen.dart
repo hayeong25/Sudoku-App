@@ -159,7 +159,7 @@ class SudokuScreen extends StatelessWidget {
           Semantics(
             liveRegion: true,
             child: const Text(
-              'Underlined numbers repeat',
+              'Underlined numbers are duplicates',
               style: TextStyle(color: _error),
             ),
           ),
@@ -297,7 +297,7 @@ class SudokuScreen extends StatelessWidget {
   Widget _overlay(bool complete) {
     final failed = !complete && mistakes >= 3;
     final title = complete
-        ? 'Puzzle Cleared'
+        ? 'Puzzle Solved'
         : failed
         ? '3 Mistakes'
         : 'Paused';
@@ -343,7 +343,7 @@ class SudokuScreen extends StatelessWidget {
                   children: [
                     if (complete)
                       _overlayButton(
-                        'View Result',
+                        'View Results',
                         Icons.emoji_events_outlined,
                         onViewResult,
                       )

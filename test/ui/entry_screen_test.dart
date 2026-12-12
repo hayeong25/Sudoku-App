@@ -147,7 +147,7 @@ void main() {
 
     await tester.pumpWidget(_dialogApp(showPrivacyDialog));
     await _openDialog(tester);
-    expect(find.text('Privacy policy'), findsOneWidget);
+    expect(find.text('Privacy Policy'), findsOneWidget);
     expect(find.textContaining('works offline'), findsOneWidget);
     await tester.tap(find.text('Open source licenses'));
     await tester.pumpAndSettle();

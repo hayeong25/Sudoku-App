@@ -56,7 +56,7 @@ final class StorageScreen extends StatelessWidget {
                 TextButton(onPressed: onHome, child: const Text('Home')),
               TextButton(
                 onPressed: onShowPrivacy,
-                child: const Text('Privacy policy'),
+                child: const Text('Privacy Policy'),
               ),
             ],
           ),
