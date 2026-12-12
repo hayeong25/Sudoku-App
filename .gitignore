@@ -8,15 +8,23 @@ local.properties
 *.keystore
 keystore.properties
 
-/스도쿠-유료-출시-로드맵.md
-/docs/superpowers/
-/docs/2026-12-07-sudoku-second-review.md
-/docs/2026-12-09-sudoku-audit.md
-/docs/2026-12-09-sudoku-remediation.md
-/docs/release/play-release-checklist.md
-/docs/release/store-listing.md
-
 .dart_tool/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
+
+# Only public policies are published from docs.
+/docs/*
+!/docs/release/
+/docs/release/*
+!/docs/release/privacy-policy.md
+!/docs/release/terms-of-service.md
+/스도쿠-유료-출시-로드맵.md
+
+# Local test output and build artifacts
+/coverage/
+*.log
+*.xcresult/
+*.apk
+*.aab
+*.ipa

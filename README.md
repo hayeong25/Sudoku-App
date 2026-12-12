@@ -56,10 +56,8 @@ Git으로 관리하는 소스·설정·리소스·문서 폴더와 주요 파일
 ├── assets/                           # Flutter 배포용 퍼즐, 아이콘, 라이선스
 │   ├── fonts/                        # 앱 글꼴과 OFL 라이선스
 │   └── puzzles.json                  # 배포 퍼즐과 고정 ID
-├── docs/                             # 출시 자료
-│   └── release/                     # 정책 문서와 스토어 자료
-│       └── store-assets/             # 스토어 아이콘, 홍보 이미지, 화면 캡처
-│           └── foldables/            # 폴더블 외부·내부 화면 캡처
+├── docs/                             # 공개 문서
+│   └── release/                     # 개인정보처리방침과 이용약관
 ├── gradle/                           # 루트 Kotlin Android 프로젝트의 Gradle 설정
 │   └── wrapper/                      # 루트 Gradle 래퍼 JAR과 배포 버전 설정
 ├── integration_test/                 # 기기에서 플레이·저장·복원을 확인하는 통합 테스트
