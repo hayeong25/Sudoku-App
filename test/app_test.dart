@@ -109,6 +109,73 @@ void main() {
     expect(find.text('NEW GAME'), findsOneWidget);
   });
 
+  testWidgets('settings fits the emulator and scrolls on shorter screens', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final font = FontLoader('Noto Sans KR');
+      for (final weight in [400, 600, 700]) {
+        font.addFont(rootBundle.load('assets/fonts/NotoSansKR-$weight.ttf'));
+      }
+      await font.load();
+    });
+    await tester.binding.setSurfaceSize(const Size(411, 659));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      SudokuApp(catalog: catalog, store: MemoryGameStore(null)),
+    );
+    await _waitForHome(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    final scroll = find.byType(Scrollable);
+    final position = tester.state<ScrollableState>(scroll).position;
+    expect(position.maxScrollExtent, 0);
+    expect(find.text('Privacy policy').hitTestable(), findsOneWidget);
+    expect(find.text('Reset Stats').hitTestable(), findsOneWidget);
+    final gameplay = find.text('GAMEPLAY');
+    final beforeDrag = tester.getRect(gameplay);
+    await tester.drag(scroll, const Offset(0, 100));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(gameplay), beforeDrag);
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(position.maxScrollExtent, greaterThan(0));
+    await tester.ensureVisible(find.text('Reset Stats'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reset Stats').hitTestable(), findsOneWidget);
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    position.jumpTo(0);
+
+    await tester.binding.setSurfaceSize(const Size(390, 480));
+    await tester.pumpAndSettle();
+    expect(position.maxScrollExtent, greaterThan(0));
+    await tester.drag(scroll, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(position.pixels, position.maxScrollExtent);
+    expect(find.text('Reset Stats').hitTestable(), findsOneWidget);
+    expect(find.byType(StretchingOverscrollIndicator), findsNothing);
+  });
+
+  testWidgets('opens privacy policy directly from settings', (tester) async {
+    await tester.pumpWidget(
+      SudokuApp(catalog: catalog, store: MemoryGameStore(null)),
+    );
+    await _waitForHome(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    final privacy = find.text('Privacy policy');
+    expect(privacy, findsOneWidget);
+    await tester.ensureVisible(privacy);
+    await tester.tap(privacy);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.textContaining('This app works offline'), findsOneWidget);
+  });
+
   testWidgets('cancelling the discard flow preserves a saved game', (
     tester,
   ) async {

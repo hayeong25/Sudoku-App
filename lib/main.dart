@@ -113,6 +113,9 @@ class _SudokuAppState extends State<SudokuApp> {
       title: 'Cellbirch',
       debugShowCheckedModeBanner: false,
       theme: _theme,
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        overscroll: false,
+      ),
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light.copyWith(
           statusBarColor: Colors.transparent,

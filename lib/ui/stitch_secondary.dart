@@ -259,7 +259,10 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
       child: InkWell(
         onTap: () => widget.onToggle(setting),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: description == null ? 12 : 6,
+          ),
           child: Row(
             spacing: 12,
             children: [
@@ -267,7 +270,7 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
+                  spacing: 2,
                   children: [
                     Text(label, style: _title),
                     if (description != null) Text(description, style: _body),
@@ -320,7 +323,7 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
         trailing: widget.version,
       ),
       content: Column(
-        spacing: 16,
+        spacing: 12,
         children: [
           _Panel(
             children: [
@@ -395,14 +398,14 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
                 ),
               ),
             ),
-            if (widget.onPrivacy != null) ...[
-              const _Divider(),
-              _SettingsAction(
-                label: 'Privacy policy',
-                leading: Icons.privacy_tip_outlined,
-                onPressed: widget.onPrivacy!,
-              ),
-            ],
+          ],
+          if (widget.onPrivacy != null) ...[
+            const _Divider(),
+            _SettingsAction(
+              label: 'Privacy policy',
+              leading: Icons.privacy_tip_outlined,
+              onPressed: widget.onPrivacy!,
+            ),
           ],
           const _Divider(),
           _SettingsAction(
