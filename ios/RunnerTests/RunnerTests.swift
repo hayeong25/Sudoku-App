@@ -51,4 +51,24 @@ final class RunnerTests: XCTestCase {
     try store.resetSnapshot("reset")
     XCTAssertEqual(try store.readSnapshot(), "reset")
   }
+
+  func testResettingUnreadableProfilePreservesClassicSnapshot() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = IOSGameStore(directory: directory)
+    try store.writeSnapshot("classic")
+    let profile = directory.appendingPathComponent("profile")
+    let invalid = Data([0xFF])
+    try invalid.write(to: profile)
+
+    XCTAssertThrowsError(try store.readProfile()) { error in
+      XCTAssertTrue(error is IOSGameStore.ReadError)
+    }
+    XCTAssertEqual(try Data(contentsOf: profile), invalid)
+    try store.writeProfile("{}")
+    let restarted = IOSGameStore(directory: directory)
+    XCTAssertEqual(try restarted.readProfile(), "{}")
+    XCTAssertEqual(try restarted.readSnapshot(), "classic")
+  }
 }
