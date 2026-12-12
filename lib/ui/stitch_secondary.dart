@@ -338,7 +338,7 @@ class _StitchSettingsScreenState extends State<StitchSettingsScreen> {
                 StitchSetting.highlightSame,
                 'Highlight Matches',
                 Icons.filter_center_focus_outlined,
-                'Mark copies of the selected number',
+                'Same as the selected digit',
               ),
               const _Divider(),
               _toggle(

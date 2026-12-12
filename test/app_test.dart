@@ -186,6 +186,7 @@ void main() {
           widget.size == 16,
     );
     expect(tester.widget<Icon>(vibrationHeader).color, const Color(0xFF6FD0A8));
+    expect(find.text('Same as the selected digit'), findsOneWidget);
 
     final beforeDrag = tester.getRect(gameplay);
     await tester.drag(scroll, const Offset(0, 100));
@@ -226,7 +227,10 @@ void main() {
     await tester.tap(privacy);
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.textContaining('This app works offline'), findsOneWidget);
+    final policy = tester.widget<Text>(
+      find.textContaining('This app works offline'),
+    );
+    expect(policy.data!.split('\n\n'), hasLength(3));
   });
 
   testWidgets('cancelling the discard flow preserves a saved game', (

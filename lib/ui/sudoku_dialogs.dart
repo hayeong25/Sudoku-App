@@ -58,9 +58,10 @@ Future<void> showPrivacyDialog(
       title: const Text('Privacy Policy'),
       content: Text(
         'This app works offline without an account, ads, or analytics. '
-        'It does not collect or send personal data. '
+        'It does not collect or send personal data.\n\n'
         'Your puzzle progress, notes, and undo history are stored on this device. '
-        '$removal $storeName handles purchases separately.',
+        '$removal\n\n'
+        '$storeName handles purchases separately.',
       ),
       actions: [
         TextButton(
