@@ -256,7 +256,7 @@ void main() {
     expect(model.state.replacingPuzzle, isFalse);
   });
 
-  test('queued digit and erase cannot change a just completed puzzle', () async {
+  test('queued edits cannot change a just completed puzzle', () async {
     const solution =
         '451876932678293154923514786395741268216385479847962513162437895539128647784659321';
     final cell = blanks.first;
@@ -265,16 +265,32 @@ void main() {
     final store = TestStore(almost);
     final model = await create(store);
     await model.select(cell);
-    await Future.wait([
-      model.digit(int.parse(solution[cell])),
-      model.digit(2),
-      model.erase(),
-    ]);
-    expect(store.writes, hasLength(1));
-    expect(model.state.game!.isComplete, isTrue);
-    expect(model.state.canContinue, isFalse);
+    final digit = int.parse(solution[cell]);
+    await model.digit(digit % 9 + 1);
     await model.undo();
     expect(model.state.game, almost);
+    store.writes.clear();
+
+    final writing = Completer<void>();
+    final release = Completer<void>();
+    store.beforeWrite = (_) async {
+      if (!writing.isCompleted) {
+        writing.complete();
+        await release.future;
+      }
+    };
+    final finish = model.digit(digit);
+    await writing.future;
+    final queued = [model.digit(2), model.erase(), model.undo()];
+    release.complete();
+    await Future.wait([finish, ...queued]);
+    await model.undo();
+
+    final completed = almost.input(cell, digit, noteMode: false);
+    expect(model.state.game, completed);
+    expect(model.state.game!.isComplete, isTrue);
+    expect(model.state.canContinue, isFalse);
+    expect(store.writes, [encodeGame(completed)]);
   });
 
   test('rapid input persists each board before publishing it', () async {

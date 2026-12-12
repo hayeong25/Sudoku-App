@@ -220,7 +220,7 @@ final class GameController extends ChangeNotifier {
   });
 
   Future<void> undo([int? session]) => _change(session, (state, game) {
-    if (!_canPlay(state)) return state;
+    if (!_canPlay(state) || game.isComplete) return state;
     final edited = game.undo();
     return identical(game, edited) ? state : state._copyWith(game: edited);
   });
