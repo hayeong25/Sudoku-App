@@ -224,49 +224,53 @@ Future<bool?> showStitchDiscardDialog(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 384),
       child: _Card(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _CardHeader(Icons.warning_amber, 'GAME IN PROGRESS'),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 8,
-                children: [
-                  const Text('Start a new game?', style: _headline),
-                  Text(
-                    updated
-                        ? 'Your progress changed. Your current $currentLevel game will be replaced.'
-                        : 'Your current $currentLevel game will be replaced.',
-                    style: _body,
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: _Action(
-                      label: 'Cancel',
-                      primary: false,
-                      onTap: () => Navigator.pop(dialogContext),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _CardHeader(Icons.warning_amber, 'GAME IN PROGRESS'),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    const Text('Start a new game?', style: _headline),
+                    Text(
+                      updated
+                          ? 'Your progress changed. Your current $currentLevel game will be replaced.'
+                          : 'Your current $currentLevel game will be replaced.',
+                      style: _body,
                     ),
-                  ),
-                  Expanded(
-                    child: _Action(
-                      label: 'Start New',
-                      onTap: () => Navigator.pop(dialogContext, true),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: _Action(
+                        label: 'Cancel',
+                        minHeight: kMinInteractiveDimension,
+                        primary: false,
+                        onTap: () => Navigator.pop(dialogContext),
+                      ),
+                    ),
+                    Expanded(
+                      child: _Action(
+                        label: 'Start New',
+                        minHeight: kMinInteractiveDimension,
+                        onTap: () => Navigator.pop(dialogContext, true),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),

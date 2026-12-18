@@ -396,6 +396,47 @@ void main() {
     expect(accepted, isTrue);
   });
 
+  testWidgets('discard actions remain reachable in short Android landscape', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(640, 220));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    bool? accepted;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                accepted = await showStitchDiscardDialog(
+                  context,
+                  currentLevel: 'Normal #084',
+                  updated: true,
+                );
+              },
+              child: const Text('Open dialog'),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final label in ['Cancel', 'Start New']) {
+      await _openDialog(tester);
+      expect(tester.takeException(), isNull);
+      final action = find.text(label);
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      await tester.tap(action.hitTestable());
+      await tester.pumpAndSettle();
+      expect(accepted, label == 'Start New' ? isTrue : isNull);
+    }
+  });
+
   testWidgets('reset confirmation is explicit and privacy exposes licenses', (
     tester,
   ) async {
