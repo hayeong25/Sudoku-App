@@ -31,11 +31,8 @@ class SudokuViewport extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final anchor = sudokuDialogAnchor(context);
-    final content = SafeArea(child: child);
-    return anchor == null
-        ? content
-        : DisplayFeatureSubScreen(anchorPoint: anchor, child: content);
-  }
+  Widget build(BuildContext context) => DisplayFeatureSubScreen(
+    anchorPoint: sudokuDialogAnchor(context) ?? Offset.zero,
+    child: SafeArea(child: child),
+  );
 }

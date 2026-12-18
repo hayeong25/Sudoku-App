@@ -8,6 +8,7 @@ import 'package:sudoku_offline/ui/stitch_home.dart';
 import 'package:sudoku_offline/ui/stitch_secondary.dart';
 import 'package:sudoku_offline/ui/storage_screen.dart';
 import 'package:sudoku_offline/ui/sudoku_dialogs.dart';
+import 'package:sudoku_offline/ui/sudoku_viewport.dart';
 
 void main() {
   testWidgets(
@@ -301,6 +302,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(played, isNull);
     expect(find.text('MAY 11'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('daily picker can start the selected date after folding', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetDisplayFeatures);
+    final today = DateTime(2026, 5, 12);
+    DateTime? played;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SudokuViewport(
+            child: _home(
+              canContinue: false,
+              onContinue: () {},
+              onPlay: (_) {},
+              now: () => today,
+              onDaily: (date) => played = date,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Choose daily date'));
+    await tester.pumpAndSettle();
+
+    tester.view.displayFeatures = const [
+      ui.DisplayFeature(
+        bounds: Rect.fromLTRB(390, 0, 410, 600),
+        type: ui.DisplayFeatureType.hinge,
+        state: ui.DisplayFeatureState.postureHalfOpened,
+      ),
+    ];
+    await tester.pumpAndSettle();
+    final dialog = find.byType(Dialog);
+    final dateLabel = MaterialLocalizations.of(tester.element(dialog))
+        .formatFullDate(today);
+    await tester.tap(find.widgetWithText(TextButton, dateLabel));
+    await tester.pumpAndSettle();
+    expect(played, today);
     expect(tester.takeException(), isNull);
   });
 
