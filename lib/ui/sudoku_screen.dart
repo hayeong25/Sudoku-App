@@ -844,53 +844,100 @@ class _Keypad extends StatelessWidget {
   final VoidCallback? onUndo;
   final VoidCallback? onHint;
 
+  static const _toolLabelStyle = TextStyle(
+    fontFamily: _body,
+    fontSize: 13,
+    height: 18 / 13,
+    fontWeight: FontWeight.w600,
+  );
+
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Row(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, limits) {
+      final width = limits.maxWidth;
+      const toolGap = 8.0;
+      const digitGap = 4.0;
+      final textScaler = MediaQuery.textScalerOf(context);
+      final direction = Directionality.of(context);
+      final widestLabel = ['Undo', 'Erase', 'Notes', 'Hint']
+          .map(
+            (label) => TextPainter.computeWidth(
+              text: TextSpan(text: label, style: _toolLabelStyle),
+              textDirection: direction,
+              textScaler: textScaler,
+            ),
+          )
+          .reduce(math.max);
+      final toolMinimum = math.max(
+        kMinInteractiveDimension,
+        widestLabel.ceilToDouble() + 8,
+      );
+      final toolsPerRow = ((width + toolGap) / (toolMinimum + toolGap)).floor();
+      final toolColumns = toolsPerRow >= 4
+          ? 4
+          : toolsPerRow >= 2
+          ? 2
+          : 1;
+      final toolWidth = ((width - (toolColumns - 1) * toolGap) / toolColumns)
+          .floorToDouble();
+      final digitColumns =
+          ((width + digitGap) / (kMinInteractiveDimension + digitGap))
+              .floor()
+              .clamp(1, wide ? 3 : 5);
+      final digitWidth =
+          ((width - (digitColumns - 1) * digitGap) / digitColumns)
+              .floorToDouble();
+      return Column(
         children: [
-          _tool('undo', 'Undo', Icons.undo, onUndo),
-          const SizedBox(width: 8),
-          _tool('erase', 'Erase', Icons.backspace_outlined, onErase),
-          const SizedBox(width: 8),
-          _tool(
-            'notes',
-            'Notes',
-            Icons.edit_note,
-            onNotes,
-            toggled: noteMode,
-            badge: noteMode ? 'ON' : 'OFF',
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: toolGap,
+            runSpacing: toolGap,
+            children: [
+              _tool(toolWidth, 'undo', 'Undo', Icons.undo, onUndo),
+              _tool(
+                toolWidth,
+                'erase',
+                'Erase',
+                Icons.backspace_outlined,
+                onErase,
+              ),
+              _tool(
+                toolWidth,
+                'notes',
+                'Notes',
+                Icons.edit_note,
+                onNotes,
+                toggled: noteMode,
+                badge: noteMode ? 'ON' : 'OFF',
+              ),
+              _tool(
+                toolWidth,
+                'hint',
+                'Hint',
+                Icons.lightbulb_outline,
+                onHint,
+                badge: '$hints',
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          _tool(
-            'hint',
-            'Hint',
-            Icons.lightbulb_outline,
-            onHint,
-            badge: '$hints',
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: digitGap,
+            runSpacing: digitGap,
+            children: [
+              for (var digit = 1; digit <= 9; digit++)
+                SizedBox(width: digitWidth, child: _digit(digit)),
+            ],
           ),
         ],
-      ),
-      const SizedBox(height: 12),
-      for (var first = 1; first <= 9; first += wide ? 3 : 9) ...[
-        if (first != 1) const SizedBox(height: 4),
-        Row(
-          children: [
-            for (
-              var digit = first;
-              digit < first + (wide ? 3 : 9);
-              digit++
-            ) ...[
-              if (digit != first) const SizedBox(width: 4),
-              Expanded(child: _digit(digit)),
-            ],
-          ],
-        ),
-      ],
-    ],
+      );
+    },
   );
 
   Widget _tool(
+    double width,
     String id,
     String label,
     IconData icon,
@@ -899,7 +946,8 @@ class _Keypad extends StatelessWidget {
     bool? toggled,
   }) {
     final active = toggled == true;
-    return Expanded(
+    return SizedBox(
+      width: width,
       child: Semantics(
         toggled: toggled,
         child: TextButton(
@@ -909,53 +957,31 @@ class _Keypad extends StatelessWidget {
             background: active ? _surfaceContainer : _surfaceLow,
             foreground: active ? _ink : _muted,
             border: active ? _mint : _outline,
-            height: 60,
+            height: 54,
           ),
-          child: SizedBox(
-            height: 60,
-            child: Stack(
-              fit: StackFit.expand,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: 20, color: active ? _mint : _ink),
-                    const SizedBox(height: 4),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          textScaler: const TextScaler.linear(1),
-                          style: const TextStyle(
-                            fontFamily: _body,
-                            fontSize: 13,
-                            height: 18 / 13,
-                            fontWeight: FontWeight.w600,
+                Icon(icon, size: 20, color: active ? _mint : _ink),
+                Text.rich(
+                  TextSpan(
+                    text: label,
+                    children: [
+                      if (badge != null)
+                        TextSpan(
+                          text: ' $badge',
+                          style: TextStyle(
+                            fontFamily: _mono,
+                            color: toggled == false ? _muted : _mint,
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (badge != null)
-                  Positioned(
-                    top: 3,
-                    right: 4,
-                    child: Text(
-                      badge,
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        fontFamily: _mono,
-                        fontSize: 12,
-                        height: 16 / 12,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: .2,
-                        color: toggled == false ? _muted : _mint,
-                      ),
-                    ),
+                    ],
                   ),
+                  textAlign: TextAlign.center,
+                  style: _toolLabelStyle,
+                ),
               ],
             ),
           ),

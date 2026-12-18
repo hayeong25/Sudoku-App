@@ -77,10 +77,61 @@ void main() {
     final last = tester.getRect(find.byKey(const ValueKey('digit-9')));
     expect(undo.top, greaterThan(tester.getRect(_cell(80)).bottom));
     expect(first.top, greaterThan(undo.bottom));
-    expect(last.top, first.top);
-    expect(last.left, greaterThan(first.right));
-    expect(last.bottom, lessThanOrEqualTo(658));
+    expect(last.top, greaterThan(first.bottom));
+    await tester.ensureVisible(find.byKey(const ValueKey('digit-9')));
+    expect(find.byKey(const ValueKey('digit-9')).hitTestable(), findsOneWidget);
   });
+
+  for (final size in const [
+    Size(280, 420),
+    Size(320, 568),
+    Size(411, 658),
+    Size(560, 300),
+    Size(840, 640),
+    Size(800, 1100),
+  ]) {
+    testWidgets('Android controls fit at $size with large text', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _mount(
+        tester,
+        scale: const TextScaler.linear(2),
+        onPause: () {},
+        onResume: () {},
+      );
+      final notes = find.byKey(const ValueKey('notes'));
+      final label = find.descendant(
+        of: notes,
+        matching: find.text('Notes OFF'),
+      );
+      expect(tester.widget<Text>(label).textScaler, isNull);
+      expect(tester.getSize(find.text('Erase')).height, closeTo(36, 1));
+      for (final control in [
+        find.byTooltip('Back'),
+        find.byTooltip('Pause'),
+        notes,
+        for (var digit = 1; digit <= 9; digit++)
+          find.byKey(ValueKey('digit-$digit')),
+      ]) {
+        await tester.ensureVisible(control);
+        await tester.pump();
+        final bounds = tester.getSize(control);
+        expect(bounds.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+        expect(bounds.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+        expect(control.hitTestable(), findsOneWidget);
+      }
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      } finally {
+        semantics.dispose();
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final failed in [false, true]) {
     testWidgets(
