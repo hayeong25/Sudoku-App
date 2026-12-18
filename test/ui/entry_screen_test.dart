@@ -125,6 +125,39 @@ void main() {
     }
   });
 
+  testWidgets(
+    'daily action refreshes its selection after the date rolls back',
+    (tester) async {
+      var now = DateTime(2026, 4, 1, 12);
+      final openedDays = <DateTime>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: _home(
+              canContinue: false,
+              onContinue: () {},
+              onPlay: (_) {},
+              onDaily: openedDays.add,
+              now: () => now,
+            ),
+          ),
+        ),
+      );
+
+      final dailyAction = find.byKey(const ValueKey('daily-action'));
+      expect(find.text('2026.04'), findsOneWidget);
+      now = DateTime(2026, 3, 31, 12);
+
+      await tester.tap(dailyAction);
+      await tester.pumpAndSettle();
+      expect(openedDays, isEmpty);
+      expect(find.text('2026.03'), findsOneWidget);
+
+      await tester.tap(dailyAction);
+      expect(openedDays, [DateTime(2026, 3, 31)]);
+    },
+  );
+
   testWidgets('daily dates expose progress to assistive technology', (
     tester,
   ) async {
@@ -442,6 +475,7 @@ Widget _home({
   required VoidCallback onContinue,
   required ValueChanged<SudokuDifficulty> onPlay,
   ValueChanged<DateTime>? onDaily,
+  DateTime Function() now = DateTime.now,
   DateTime? currentDaily,
   Map<DateTime, String> completedDays = const {},
 }) => StitchHomeScreen(
@@ -454,6 +488,7 @@ Widget _home({
   onContinue: onContinue,
   onPlay: onPlay,
   onDaily: onDaily ?? (_) {},
+  now: now,
   onStats: () {},
   onSettings: () {},
 );

@@ -185,6 +185,7 @@ class StitchHomeScreen extends StatefulWidget {
     required this.onDaily,
     required this.onStats,
     required this.onSettings,
+    this.now = DateTime.now,
   });
 
   final bool canContinue;
@@ -198,6 +199,7 @@ class StitchHomeScreen extends StatefulWidget {
   final ValueChanged<DateTime> onDaily;
   final VoidCallback onStats;
   final VoidCallback onSettings;
+  final DateTime Function() now;
 
   @override
   State<StitchHomeScreen> createState() => _StitchHomeScreenState();
@@ -277,7 +279,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
   @override
   void initState() {
     super.initState();
-    final today = DateUtils.dateOnly(DateTime.now());
+    final today = DateUtils.dateOnly(widget.now());
     final current = widget.currentDaily;
     final candidate = current == null ? today : DateUtils.dateOnly(current);
     _selectedDate = candidate.isAfter(today) ? today : candidate;
@@ -285,13 +287,13 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
   }
 
   void _scheduleMidnight() {
-    final now = DateTime.now();
+    final now = widget.now();
     final today = DateUtils.dateOnly(now);
     final tomorrow = DateTime(now.year, now.month, now.day + 1);
     _midnight = Timer(tomorrow.difference(now), () {
       setState(() {
         if (_selectedDate == today && widget.currentDaily == null) {
-          _selectedDate = DateUtils.dateOnly(DateTime.now());
+          _selectedDate = DateUtils.dateOnly(widget.now());
         }
       });
       _scheduleMidnight();
@@ -305,6 +307,17 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
   }
 
   void _play() => widget.onPlay(_difficulty);
+
+  void _playDaily() {
+    final today = DateUtils.dateOnly(widget.now());
+    if (_selectedDate.isAfter(today)) {
+      setState(() => _selectedDate = today);
+      _midnight?.cancel();
+      _scheduleMidnight();
+      return;
+    }
+    widget.onDaily(_selectedDate);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -612,7 +625,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
       'NOV',
       'DEC',
     ];
-    final today = DateUtils.dateOnly(DateTime.now());
+    final today = DateUtils.dateOnly(widget.now());
     final offset = month.weekday - DateTime.monday;
     final completed = widget.completedDays;
     final current = widget.currentDaily;
@@ -652,7 +665,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
           : 'Play',
       playIcon: true,
       minHeight: scroll ? kMinInteractiveDimension : 0,
-      onTap: () => widget.onDaily(_selectedDate),
+      onTap: _playDaily,
     );
     final previousMonth = _IconAction(
       Icons.chevron_left,
