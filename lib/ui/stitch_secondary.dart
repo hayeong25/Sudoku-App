@@ -402,6 +402,15 @@ class _SecondaryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottom = this.bottom;
+    final pageContent = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: 24,
+        children: [content, if (bottom != null) bottom],
+      ),
+    );
     return Scaffold(
       backgroundColor: _surface,
       body: SudokuViewport(
@@ -411,31 +420,37 @@ class _SecondaryPage extends StatelessWidget {
             decoration: const BoxDecoration(
               border: Border(left: _ruleSide, right: _ruleSide),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                header,
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            spacing: 24,
-                            children: [content, if (bottom != null) bottom],
-                          ),
-                        ),
+            child: LayoutBuilder(
+              builder: (context, viewport) {
+                if (viewport.maxHeight < 250) {
+                  return SingleChildScrollView(
+                    primary: false,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [header, pageContent],
+                    ),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    header,
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: pageContent,
+                              ),
+                            ),
                       ),
                     ),
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -465,18 +480,28 @@ class _ConsoleBar extends StatelessWidget {
     final version = trailing == null
         ? null
         : Text(trailing, textAlign: TextAlign.end, style: _meta);
+    double textWidth(String text, TextStyle style) => TextPainter.computeWidth(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    const gap = 8.0;
+    final inlineWidth =
+        kMinInteractiveDimension +
+        (title == null ? 0 : gap + textWidth(title, _headline)) +
+        (trailing == null ? 0 : gap + textWidth(trailing, _meta));
     return Container(
       decoration: const BoxDecoration(border: Border(bottom: _ruleSide)),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth < 150 && heading != null) {
+          if (constraints.maxWidth < inlineWidth && heading != null) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 4,
               children: [
                 Row(
-                  spacing: 8,
+                  spacing: gap,
                   children: [
                     leadingBox,
                     if (version != null)
@@ -498,17 +523,11 @@ class _ConsoleBar extends StatelessWidget {
             );
           }
           return Row(
-            spacing: 8,
+            spacing: gap,
             children: [
               leadingBox,
               if (heading != null) Expanded(child: heading),
-              if (version != null)
-                Flexible(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: version,
-                  ),
-                ),
+              if (version != null) version,
             ],
           );
         },
@@ -536,7 +555,7 @@ class _BackButton extends StatelessWidget {
           borderRadius: _buttonRadius,
           onTap: onBack,
           child: const SizedBox.square(
-            dimension: 36,
+            dimension: kMinInteractiveDimension,
             child: Icon(Icons.arrow_back, size: 20, color: _ink),
           ),
         ),

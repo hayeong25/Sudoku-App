@@ -342,6 +342,74 @@ void main() {
     expect(find.byTooltip('Back to Home').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('settings heading keeps its word intact at 320dp and 2x text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StitchSettingsScreen(
+          version: 'v0.2.0',
+          enabled: const {},
+          onToggle: (_) {},
+          onResetStats: () {},
+          onPrivacy: () {},
+          onBack: () {},
+        ),
+      ),
+    );
+    expect(tester.getSize(find.text('Settings')).height, closeTo(48, 1));
+    expect(find.text('v0.2.0').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (size, scale) in [
+    (const Size(280, 420), 3.5),
+    (const Size(340, 200), 2.0),
+    (const Size(340, 200), 3.5),
+  ]) {
+    testWidgets('home and stats scroll at $size with ${scale}x text', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      Widget app(Widget body) => MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(padding: const EdgeInsets.only(top: 24, bottom: 24)),
+          child: child!,
+        ),
+        home: Scaffold(body: body),
+      );
+      await tester.pumpWidget(
+        app(_home(canContinue: true, onContinue: () {}, onPlay: (_) {})),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip('Settings').hitTestable(), findsOneWidget);
+      final daily = find.byKey(const ValueKey('daily-action'));
+      await tester.ensureVisible(daily);
+      await tester.pumpAndSettle();
+      expect(daily.hitTestable(), findsOneWidget);
+
+      await tester.pumpWidget(
+        app(StitchStatsScreen(bestTimes: const {}, onBack: () {})),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip('Back to Home').hitTestable(), findsOneWidget);
+      final time = find.text('Hard');
+      await Scrollable.ensureVisible(tester.element(time), alignment: 0.5);
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(find.byType(Scrollable));
+      expect(viewport.overlaps(tester.getRect(time)), isTrue);
+    });
+  }
+
   testWidgets('storage only offers destructive reset for unreadable data', (
     tester,
   ) async {
