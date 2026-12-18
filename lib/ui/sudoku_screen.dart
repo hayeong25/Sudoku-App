@@ -274,37 +274,61 @@ class SudokuScreen extends StatelessWidget {
         ),
       ],
     );
-    final controls = Row(
-      children: [
-        _headerButton('Back', Icons.arrow_back, onBack, bordered: true),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 15,
-              height: 20 / 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (showTimer && !compact) ...[timer, const SizedBox(width: 12)],
-        _headerButton(
-          paused && canPause ? 'Resume' : 'Pause',
-          paused && canPause ? Icons.play_arrow : Icons.pause,
-          canPause ? (paused ? onResume : onPause) : null,
-        ),
-      ],
+    final heading = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: 15,
+        height: 20 / 15,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final back = _headerButton(
+      'Back',
+      Icons.arrow_back,
+      onBack,
+      bordered: true,
+    );
+    final pause = _headerButton(
+      paused && canPause ? 'Resume' : 'Pause',
+      paused && canPause ? Icons.play_arrow : Icons.pause,
+      canPause ? (paused ? onResume : onPause) : null,
+    );
+    const titleGap = 8.0;
+    final controls = LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < (kMinInteractiveDimension + titleGap) * 2) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              Wrap(spacing: 4, runSpacing: 4, children: [back, pause]),
+              heading,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            back,
+            const SizedBox(width: titleGap),
+            Expanded(child: heading),
+            const SizedBox(width: titleGap),
+            if (showTimer && !compact) ...[timer, const SizedBox(width: 12)],
+            pause,
+          ],
+        );
+      },
     );
     return DecoratedBox(
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: _outline)),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 16,
+          vertical: 6,
+        ),
         child: compact && showTimer
             ? Column(
                 mainAxisSize: MainAxisSize.min,
@@ -340,48 +364,51 @@ class SudokuScreen extends StatelessWidget {
         ),
         padding: const EdgeInsets.all(8),
         child: Center(
-          child: Semantics(
-            liveRegion: true,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: color, size: 32),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    height: 24 / 18,
-                    letterSpacing: -.2,
-                    fontWeight: FontWeight.w700,
+          child: SingleChildScrollView(
+            primary: false,
+            child: Semantics(
+              liveRegion: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: color, size: 32),
+                  const SizedBox(height: 12),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      height: 24 / 18,
+                      letterSpacing: -.2,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (complete)
-                      _overlayButton(
-                        'View Results',
-                        Icons.emoji_events_outlined,
-                        onViewResult,
-                      )
-                    else if (failed) ...[
-                      _overlayButton('Retry', Icons.refresh, onRetry),
-                      _overlayButton(
-                        'Home',
-                        Icons.home_outlined,
-                        onBack,
-                        primary: false,
-                      ),
-                    ] else
-                      _overlayButton('Resume', Icons.play_arrow, onResume),
-                  ],
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (complete)
+                        _overlayButton(
+                          'View Results',
+                          Icons.emoji_events_outlined,
+                          onViewResult,
+                        )
+                      else if (failed) ...[
+                        _overlayButton('Retry', Icons.refresh, onRetry),
+                        _overlayButton(
+                          'Home',
+                          Icons.home_outlined,
+                          onBack,
+                          primary: false,
+                        ),
+                      ] else
+                        _overlayButton('Resume', Icons.play_arrow, onResume),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -454,7 +481,7 @@ Widget _headerButton(
     disabledForegroundColor: _ink,
     backgroundColor: bordered ? _surfaceContainer : Colors.transparent,
     side: bordered ? const BorderSide(color: _outline) : null,
-    fixedSize: const Size.square(36),
+    fixedSize: const Size.square(kMinInteractiveDimension),
     minimumSize: Size.zero,
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     padding: EdgeInsets.zero,
@@ -481,7 +508,7 @@ Widget _overlayButton(
       borderRadius: BorderRadius.all(Radius.circular(2)),
     ),
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    minimumSize: Size.zero,
+    minimumSize: const Size.square(kMinInteractiveDimension),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     textStyle: const TextStyle(
       fontFamily: _body,

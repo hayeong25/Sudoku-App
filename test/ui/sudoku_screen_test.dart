@@ -21,7 +21,11 @@ Future<GameController> _mount(
   WidgetTester tester, {
   TextScaler? scale,
   String elapsed = '00:00',
+  int mistakes = 0,
+  bool paused = false,
   VoidCallback? onPause,
+  VoidCallback? onResume,
+  VoidCallback? onRetry,
 }) async {
   final catalog = await tester.runAsync(SudokuCatalog.load);
   final controller = GameController(catalog: catalog!, store: _MemoryStore());
@@ -41,7 +45,11 @@ Future<GameController> _mount(
                 controller: controller,
                 onBack: () {},
                 elapsed: elapsed,
+                mistakes: mistakes,
+                paused: paused,
                 onPause: onPause,
+                onResume: onResume,
+                onRetry: onRetry,
               ),
             ),
           ),
@@ -74,11 +82,37 @@ void main() {
     expect(last.bottom, lessThanOrEqualTo(658));
   });
 
-  for (final scale in [2.0, 3.5]) {
-    testWidgets('play header fits at 150dp with ${scale}x text', (
+  for (final failed in [false, true]) {
+    testWidgets(
+      'compact large-text overlay keeps its action usable ($failed)',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(640, 220));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        var presses = 0;
+        await _mount(
+          tester,
+          scale: const TextScaler.linear(2),
+          paused: !failed,
+          mistakes: failed ? 3 : 0,
+          onResume: () => presses++,
+          onRetry: () => presses++,
+        );
+        final action = find.text(failed ? 'Retry' : 'Resume');
+        expect(tester.takeException(), isNull);
+        await tester.ensureVisible(action);
+        await tester.pump();
+        await tester.tap(action.hitTestable());
+        expect(presses, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final (width, scale) in [(150.0, 2.0), (150.0, 3.5), (120.0, 3.5)]) {
+    testWidgets('play header fits at ${width}dp with ${scale}x text', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(150, 400));
+      await tester.binding.setSurfaceSize(Size(width, 400));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       var pauses = 0;
       await _mount(
@@ -93,6 +127,10 @@ void main() {
       expect(find.text('150:00').hitTestable(), findsOneWidget);
       final pause = find.byTooltip('Pause').hitTestable();
       expect(pause, findsOneWidget);
+      expect(
+        tester.getSize(pause),
+        const Size.square(kMinInteractiveDimension),
+      );
       await tester.tap(pause);
       expect(pauses, 1);
     });
