@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/game_controller.dart';
 import '../game/sudoku_game.dart';
+import 'sudoku_dialogs.dart';
+import 'sudoku_viewport.dart';
 
 const _surface = Color(0xFF181B20);
 const _surfaceLow = Color(0xFF1E2228);
@@ -231,6 +233,14 @@ class SudokuScreen extends StatelessWidget {
                           wide: wide,
                           board: board,
                           keypad: keypad,
+                          onChooseCell: blocked
+                              ? null
+                              : () => _chooseCell(
+                                  context,
+                                  game,
+                                  conflicts,
+                                  wrong,
+                                ),
                         ),
                       ),
                     ],
@@ -243,6 +253,87 @@ class SudokuScreen extends StatelessWidget {
       ),
     );
   }
+
+  Future<void> _chooseCell(
+    BuildContext context,
+    SudokuGame game,
+    Set<int> conflicts,
+    Set<int> wrong,
+  ) async {
+    int? row;
+    final selectedCell = state.selectedCell;
+    final cell = await showDialog<int>(
+      context: context,
+      anchorPoint: sudokuDialogAnchor(
+        Navigator.of(context, rootNavigator: true).context,
+      ),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final chosenRow = row;
+          return SudokuChoiceDialog(
+            title: chosenRow == null
+                ? 'Choose a row'
+                : 'Choose a column in row ${chosenRow + 1}',
+            extraAction: chosenRow == null
+                ? null
+                : TextButton(
+                    style: sudokuChoiceButtonStyle,
+                    onPressed: () => setDialogState(() => row = null),
+                    child: const Text('Change row'),
+                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var position = 0; position < 9; position++)
+                  if (chosenRow == null)
+                    TextButton(
+                      style: sudokuChoiceButtonStyle,
+                      onPressed: () => setDialogState(() => row = position),
+                      child: Text('Row ${position + 1}'),
+                    )
+                  else
+                    _columnChoice(
+                      dialogContext,
+                      game,
+                      chosenRow * 9 + position,
+                      selectedCell,
+                      conflicts,
+                      wrong,
+                    ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (cell != null && context.mounted) {
+      await controller.select(cell, state.session);
+    }
+  }
+
+  Widget _columnChoice(
+    BuildContext context,
+    SudokuGame game,
+    int index,
+    int? selectedCell,
+    Set<int> conflicts,
+    Set<int> wrong,
+  ) => Semantics(
+    selected: index == selectedCell,
+    child: TextButton(
+      style: sudokuChoiceButtonStyle,
+      onPressed: () => Navigator.pop(context, index),
+      child: Text(
+        'Column ${index % 9 + 1} · ${_cellDescription(game, index)}',
+        semanticsLabel: _cellLabel(
+          game,
+          index,
+          conflict: conflicts.contains(index),
+          wrong: wrong.contains(index),
+        ),
+      ),
+    ),
+  );
 
   Widget _header(
     BuildContext context,
@@ -423,11 +514,13 @@ class _PlayBody extends StatelessWidget {
     required this.wide,
     required this.board,
     required this.keypad,
+    this.onChooseCell,
   });
 
   final bool wide;
   final Widget board;
   final Widget keypad;
+  final VoidCallback? onChooseCell;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -442,6 +535,24 @@ class _PlayBody extends StatelessWidget {
               math.max(144.0, limits.maxHeight - 52),
             )
           : contentWidth;
+      final chooseCell =
+          onChooseCell != null &&
+          Theme.of(context).platform == TargetPlatform.android &&
+          boardWidth < 9 * kMinInteractiveDimension + 4;
+      Widget withCellChooser(Widget content, {required bool show}) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (show)
+            OutlinedButton(
+              style: sudokuChoiceButtonStyle,
+              onPressed: onChooseCell,
+              child: const Text('Choose cell'),
+            ),
+          KeyedSubtree(key: const ValueKey('content'), child: content),
+        ],
+      );
       return SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: ConstrainedBox(
@@ -457,9 +568,15 @@ class _PlayBody extends StatelessWidget {
                 ? CrossAxisAlignment.start
                 : CrossAxisAlignment.center,
             children: [
-              SizedBox(width: boardWidth, child: board),
+              SizedBox(
+                width: boardWidth,
+                child: withCellChooser(board, show: chooseCell && !wide),
+              ),
               SizedBox(width: wide ? 16 : 0, height: wide ? 0 : 16),
-              SizedBox(width: keypadWidth, child: keypad),
+              SizedBox(
+                width: keypadWidth,
+                child: withCellChooser(keypad, show: chooseCell && wide),
+              ),
             ],
           ),
         ),
@@ -641,12 +758,6 @@ class _BoardState extends State<_Board> {
         current != null &&
         value != 0 &&
         value == widget.game.values[current];
-    final description = switch ((given, value, notes)) {
-      (true, _, _) => 'given $value',
-      (_, > 0, _) => '$value',
-      (_, _, > 0) => 'notes ${_noteDigits(notes).join(', ')}',
-      _ => 'blank',
-    };
     final background = selected
         ? _mintContainer
         : related
@@ -680,13 +791,7 @@ class _BoardState extends State<_Board> {
         excludeSemantics: true,
         button: true,
         selected: selected,
-        label:
-            'Row ${index ~/ 9 + 1}, column ${index % 9 + 1}, $description'
-            '${conflict
-                ? ', conflicting number'
-                : wrong
-                ? ', incorrect number'
-                : ''}',
+        label: _cellLabel(widget.game, index, conflict: conflict, wrong: wrong),
         onTap: widget.blocked ? null : select,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -1047,6 +1152,30 @@ class _Keypad extends StatelessWidget {
     side: BorderSide(color: border),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   );
+}
+
+String _cellDescription(SudokuGame game, int index) =>
+    switch ((game.givens[index] != 0, game.values[index], game.notes[index])) {
+      (true, final value, _) => 'given $value',
+      (_, final value, _) when value > 0 => '$value',
+      (_, _, final notes) when notes > 0 =>
+        'notes ${_noteDigits(notes).join(', ')}',
+      _ => 'blank',
+    };
+
+String _cellLabel(
+  SudokuGame game,
+  int index, {
+  required bool conflict,
+  required bool wrong,
+}) {
+  final status = conflict
+      ? ', conflicting number'
+      : wrong
+      ? ', incorrect number'
+      : '';
+  return 'Row ${index ~/ 9 + 1}, column ${index % 9 + 1}, '
+      '${_cellDescription(game, index)}$status';
 }
 
 Iterable<int> _noteDigits(int mask) sync* {

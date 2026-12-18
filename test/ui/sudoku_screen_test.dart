@@ -334,4 +334,48 @@ void main() {
     expect(find.text('notes 2'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('large row and column controls select a cell and cancel safely', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.binding.setSurfaceSize(const Size(280, 420));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final controller = await _mount(
+        tester,
+        scale: const TextScaler.linear(2),
+      );
+      Future<void> choose(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        final size = tester.getSize(finder);
+        expect(size.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+        expect(size.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      final opener = find.widgetWithText(OutlinedButton, 'Choose cell');
+      await choose(opener);
+      await choose(find.widgetWithText(TextButton, 'Row 9'));
+      await choose(find.widgetWithText(TextButton, 'Change row'));
+      await choose(find.widgetWithText(TextButton, 'Row 1'));
+      await choose(find.widgetWithText(TextButton, 'Cancel'));
+      expect(controller.state.selectedCell, isNull);
+
+      await choose(opener);
+      await choose(find.widgetWithText(TextButton, 'Row 1'));
+      final cell = find.widgetWithText(TextButton, 'Column 1 · blank');
+      expect(tester.getSemantics(cell).label, 'Row 1, column 1, blank');
+      await choose(cell);
+      expect(controller.state.selectedCell, 0);
+
+      await choose(find.byKey(const ValueKey('digit-2')));
+      expect(controller.state.game!.values[0], 2);
+      expect(tester.takeException(), isNull);
+    } finally {
+      semantics.dispose();
+    }
+  });
 }
