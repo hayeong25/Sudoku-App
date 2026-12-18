@@ -11,6 +11,7 @@ const _surfaceLow = Color(0xFF1E2228);
 const _surfaceContainer = Color(0xFF232830);
 const _surfaceHigh = Color(0xFF2B313B);
 const _outline = Color(0xFF323844);
+const _gridLine = Color(0xFF777F8B);
 const _ink = Color(0xFFEAE7DF);
 const _muted = Color(0xFFA6ABB4);
 const _mint = Color(0xFF6FD0A8);
@@ -803,7 +804,7 @@ class _GridPainter extends CustomPainter {
       final x = 2 + (division * (size.width - 4) / 9);
       final y = 2 + (division * (size.height - 4) / 9);
       brush
-        ..color = separator ? _muted : _outline
+        ..color = separator ? _muted : _gridLine
         ..strokeWidth = separator ? 2 : 1;
       canvas.drawLine(Offset(x, 2), Offset(x, size.height - 2), brush);
       canvas.drawLine(Offset(2, y), Offset(size.width - 2, y), brush);
