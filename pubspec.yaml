@@ -27,7 +27,7 @@ flutter:
     - assets/fonts/JetBrainsMono-OFL.txt
     - assets/puzzles.json
     - assets/material_icons_notice.txt
-    - app/src/main/assets/third-party-licenses.txt
+    - assets/android-third-party-licenses.txt
   fonts:
     - family: Unbounded
       fonts:

@@ -45,9 +45,7 @@ void main() {
     if (defaultTargetPlatform == TargetPlatform.android) {
       yield LicenseEntryWithLineBreaks(
         const ['Android runtime dependencies'],
-        await rootBundle.loadString(
-          'app/src/main/assets/third-party-licenses.txt',
-        ),
+        await rootBundle.loadString('assets/android-third-party-licenses.txt'),
       );
     }
   });

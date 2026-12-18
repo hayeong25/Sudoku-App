@@ -14,6 +14,9 @@ Flutter로 만든 Android와 iOS용 스도쿠 게임 앱
 
 ## 아키텍처
 
+Android 빌드는 `android/`, iOS 빌드는 `ios/`의 Flutter 호스트를 사용합니다.
+기존 Kotlin 앱의 저장 형식은 Flutter 호환성 테스트로 검증합니다.
+
 Git으로 관리하는 소스·설정·리소스·문서 폴더와 주요 파일
 
 ```text
@@ -38,28 +41,11 @@ Git으로 관리하는 소스·설정·리소스·문서 폴더와 주요 파일
 │   │           └── kotlin/dev/sudoku/offline/  # AndroidGameStoreTest.kt의 저장 호환성·복구 테스트
 │   └── gradle/                       # Flutter Android Gradle 설정
 │       └── wrapper/                  # Gradle 배포 버전 설정
-├── app/                              # 기존 Kotlin Android 앱과 저장 호환성 검증 기준
-│   └── src/                          # Kotlin 원본 소스와 테스트
-│       ├── androidTest/              # 기기·에뮬레이터 계측 테스트
-│       │   └── java/dev/sudoku/offline/  # 화면, 대화상자, 플레이, 저장, 아이콘 테스트
-│       ├── main/                     # 원본 앱 매니페스트, 소스, 리소스
-│       │   ├── assets/               # Flutter 앱에도 포함되는 서드파티 라이선스
-│       │   ├── java/dev/sudoku/offline/  # Kotlin 화면, 상태, 퍼즐, 로컬 저장 구현
-│       │   └── res/                  # 원본 앱 Android 리소스
-│       │       ├── drawable-v26/     # 적응형 앱 아이콘
-│       │       ├── drawable/         # 앱 아이콘과 게임 조작 아이콘
-│       │       ├── values-night/     # 야간 테마
-│       │       ├── values/           # 문자열, 퍼즐 옵션, 저장 설정, 테마
-│       │       └── xml/              # 지원 언어와 데이터 추출 규칙
-│       └── test/                     # Kotlin 원본 JVM 단위 테스트
-│           └── java/dev/sudoku/offline/  # 게임 규칙, ViewModel, 스냅샷 테스트
 ├── assets/                           # Flutter 배포용 퍼즐, 아이콘, 라이선스
 │   ├── fonts/                        # 앱 글꼴과 OFL 라이선스
 │   └── puzzles.json                  # 배포 퍼즐과 고정 ID
 ├── docs/                             # 공개 문서
 │   └── release/                     # 개인정보처리방침과 이용약관
-├── gradle/                           # 루트 Kotlin Android 프로젝트의 Gradle 설정
-│   └── wrapper/                      # 루트 Gradle 래퍼 JAR과 배포 버전 설정
 ├── integration_test/                 # 기기에서 플레이·저장·복원을 확인하는 통합 테스트
 │   └── play_flow_test.dart           # 플레이 흐름과 기존 저장 데이터 이전 검증
 ├── ios/                              # Flutter 앱의 iOS 프로젝트
@@ -96,12 +82,13 @@ Git으로 관리하는 소스·설정·리소스·문서 폴더와 주요 파일
 │   │   └── sudoku_viewport.dart     # 화면 크기와 폴더블에 따른 레이아웃
 │   └── main.dart                    # 앱 진입점, 초기화, 화면 전환과 세션 연결
 ├── test/                             # Flutter 단위·위젯 테스트
+│   ├── fixtures/                    # 기존 Kotlin 앱에서 추출한 배포 퍼즐 기준
 │   ├── game/                        # 게임 규칙, 퍼즐, 컨트롤러, 스냅샷 테스트
 │   ├── storage/                     # 저장 채널과 프로필 이전 테스트
 │   ├── ui/                          # 시작·플레이 화면, 저장 슬롯, 레이아웃 테스트
 │   └── app_test.dart                # 앱 초기화, 탐색, 설정 등 위젯 테스트
 └── tools/                            # 퍼즐 생성과 출시 검증 도구
-    ├── generate-puzzles.mjs          # Flutter 퍼즐 생성 및 Flutter·Kotlin 카탈로그 검증
+    ├── generate-puzzles.mjs          # 퍼즐 생성과 배포 기준 검증
     ├── run-android-integration-qa.mjs  # 폐기용 Android 에뮬레이터 통합 테스트
     └── VerifyUploadBundle.java      # Android App Bundle 업로드 서명·앱 ID 검증
 ```

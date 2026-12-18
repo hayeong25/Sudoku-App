@@ -4,40 +4,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sudoku_offline/game/puzzle_catalog.dart';
 
-Map<String, String> kotlinPuzzles() {
-  final rules = File('app/src/main/java/dev/sudoku/offline/SudokuGame.kt')
-      .readAsStringSync();
-  final generated = File(
-    'app/src/main/java/dev/sudoku/offline/PuzzleCatalog.kt',
-  ).readAsStringSync();
-  final legacyPattern = RegExp(r'"(puzzle-\d{3})"\s+to\s+\(([\s\S]*?)\n\s*\)');
-  final digitPattern = RegExp(r'"(\d+)"');
-  final grids = {
-    for (final match in legacyPattern.allMatches(rules))
-      match.group(1)!: digitPattern
-          .allMatches(match.group(2)!)
-          .map((part) => part.group(1))
-          .join(),
-  };
-  final difficultyPattern = RegExp(
-    r'SudokuDifficulty\.(EASY|MEDIUM|HARD) to listOf\(([\s\S]*?)\n\s*\)',
-  );
-  for (final group in difficultyPattern.allMatches(generated)) {
-    final difficulty = group.group(1)!.toLowerCase();
-    final digits = digitPattern.allMatches(group.group(2)!).toList();
-    expect(digits, hasLength(100));
-    for (var index = 0; index < digits.length; index++) {
-      final number = (index + 1).toString().padLeft(3, '0');
-      grids['$difficulty-$number'] = digits[index].group(1)!;
-    }
-  }
-  return grids;
-}
+Map<String, String> publishedPuzzles() => Map<String, String>.from(
+  jsonDecode(File('test/fixtures/published-puzzles.json').readAsStringSync())
+      as Map,
+);
 
 void main() {
-  test('all bundled identifiers and givens match the Kotlin catalog', () {
+  test('all bundled IDs and givens match the published Kotlin baseline', () {
     const asset = 'assets/puzzles.json';
-    final expected = kotlinPuzzles();
+    final expected = publishedPuzzles();
     expect(expected, hasLength(303));
     expect(
       File(asset).existsSync(),
@@ -129,7 +104,7 @@ void main() {
     expect(catalog.newGame().givens[0], 0);
   });
   test('unordered JSON cannot change the default or legacy order', () {
-    final expected = kotlinPuzzles();
+    final expected = publishedPuzzles();
     final reordered = Map.fromEntries(expected.entries.toList().reversed);
     final catalog = SudokuCatalog.fromJson(jsonEncode(reordered));
     expect(catalog.ids, orderedEquals(expected.keys));
@@ -137,7 +112,7 @@ void main() {
   });
 
   test('malformed catalogs cannot start a game', () {
-    final expected = kotlinPuzzles();
+    final expected = publishedPuzzles();
     final malformed = [
       {'unexpected': '0' * 81, ...expected}..remove('puzzle-001'),
       {...expected, 'puzzle-001': '0' * 80 + '\n'},

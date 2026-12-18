@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="storage_error">Your game could not be read or saved.</string>
-    <string name="storage_retry">Try again</string>
-    <string name="storage_unreadable">Saved progress could not be opened.</string>
-    <string name="storage_reset">Discard saved progress?</string>
-    <string name="undo_history_recovered">Your puzzle was restored. Undo history was cleared because it could not be verified.</string>
-</resources>
