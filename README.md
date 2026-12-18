@@ -85,7 +85,9 @@ Git으로 관리하는 소스·설정·리소스·문서 폴더와 주요 파일
 │   ├── storage/                     # 저장 채널과 프로필 이전 테스트
 │   ├── ui/                          # 시작·플레이 화면, 저장 슬롯, 레이아웃 테스트
 │   └── app_test.dart                # 앱 초기화, 탐색, 설정 등 위젯 테스트
-└── tools/                            # 퍼즐 생성과 출시 검증 도구
+└── tools/                            # 퍼즐 생성, Android QA, 출시 검증
+    ├── android-qa-device.mjs         # QA 에뮬레이터와 설치 앱 확인
+    ├── android-qa-device.test.mjs    # QA 에뮬레이터 검사 테스트
     ├── generate-puzzles.mjs          # 퍼즐 생성과 배포 기준 검증
     ├── run-android-integration-qa.mjs  # 폐기용 Android 에뮬레이터 통합 테스트
     └── VerifyUploadBundle.java      # Android App Bundle 업로드 서명·앱 ID 검증

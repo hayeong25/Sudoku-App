@@ -154,7 +154,7 @@ void main() {
     final catalog = await SudokuCatalog.load();
     final now = DateTime.now();
     final day = DateTime(now.year, now.month, now.day);
-    final initial = catalog.newGame('hard-001');
+    final initial = catalog.newGame(catalog.dailyId(day));
     final cell = initial.givens.indexOf(0);
     final daily = initial.input(cell, 4, noteMode: true);
     final snapshot = encodeGame(daily);
@@ -174,6 +174,7 @@ void main() {
     await _expectStored(tester, catalog.newGame());
     await _tap(tester, find.byKey(const ValueKey('new-game-play')));
     final board = find.byType(SudokuScreen);
+    await _waitFor(tester, board);
     final classic = tester.widget<SudokuScreen>(board).state.game!;
     await _expectStored(tester, classic);
     await _tap(tester, find.byTooltip('Back'));
@@ -182,6 +183,7 @@ void main() {
     await tester.pumpWidget(const SudokuApp());
     await _waitForHome(tester);
     await _tap(tester, find.byKey(const ValueKey('daily-action')));
+    await _waitFor(tester, board);
     final resumed = tester.widget<SudokuScreen>(board);
     expect(resumed.levelLabel, 'Daily');
     expect(resumed.hints, 1);

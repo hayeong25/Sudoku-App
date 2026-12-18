@@ -4,6 +4,8 @@ import { env, platform } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { verifyQaDevice } from './android-qa-device.mjs';
+
 function run() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -34,27 +36,7 @@ function run() {
     return result.stdout.trimEnd().split(/\r*\n/);
   }
 
-  if (query('get-state').join('\n') !== 'device') {
-    throw new Error(`${device} must be online.`);
-  }
-  const [avd, response, ...extra] = query('emu', 'avd', 'name');
-  if (!/^CellbirchQa(24|36)$/.test(avd) || response !== 'OK' || extra.length) {
-    throw new Error('An isolated CellbirchQa24 or CellbirchQa36 AVD is required.');
-  }
-  const expectedApi = avd.slice('CellbirchQa'.length);
-  if (query('shell', 'getprop', 'ro.build.version.sdk').join('\n') !== expectedApi) {
-    throw new Error('The Android API level does not match the QA AVD name.');
-  }
-  if (query('shell', 'getprop', 'sys.boot_completed').join('\n') !== '1') {
-    throw new Error('The QA AVD is still starting.');
-  }
-  const packages = query('shell', 'pm', 'list', 'packages', '-u', 'dev.sudoku.offline');
-  if (packages.some((line) => line !== '' && !/^package:[\w.]+$/.test(line))) {
-    throw new Error('Unexpected package list from the QA AVD.');
-  }
-  if (packages.some((line) => /^package:dev\.sudoku\.offline(\.migration)?$/.test(line))) {
-    throw new Error('The QA AVD contains the regular or preview app. Use a fresh disposable AVD.');
-  }
+  const avd = verifyQaDevice(device, query);
 
   const flutter = values.flutter ?? (windows ? 'flutter.bat' : 'flutter');
   const args = [
