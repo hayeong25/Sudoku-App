@@ -296,6 +296,7 @@ class _PuzzleSession {
   SudokuState previous = const SudokuState();
   PuzzleReplacement? scheduledReplacement;
   String? snapshotFingerprint;
+  bool reconcileClassicProgress = false;
   int elapsedBase = 0;
   int lastSavedSecond = 0;
 
@@ -358,7 +359,11 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
               ? null
               : gameSnapshotFingerprint(snapshot);
           slot.snapshotFingerprint = fingerprint;
-          if (dailyStore == null) _profile.resolveClassicProgress(fingerprint);
+          if (dailyStore == null) {
+            slot.reconcileClassicProgress = _profile.resolveClassicProgress(
+              fingerprint,
+            );
+          }
           if (!slot.hasMatchingProgress) return null;
           slot.elapsedBase = progress.elapsed;
           slot.lastSavedSecond = progress.elapsed;
@@ -477,11 +482,13 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
         if (active) _showResult = false;
         slot.controller.paused = false;
       }
-      if (game.isComplete &&
+      final recordCompletion =
+          game.isComplete &&
           previous.game?.isComplete != true &&
           (state.showingGame ||
               (slot.hasMatchingProgress &&
-                  slot.progress.puzzleId == game.puzzleId))) {
+                  slot.progress.puzzleId == game.puzzleId));
+      if (recordCompletion) {
         slot.clock.stop();
         final day = state.day;
         if (day != null) {
@@ -506,9 +513,15 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
         if (_enabled.contains(StitchSetting.sound))
           unawaited(SystemSound.play(SystemSoundType.click));
       }
-      if (state.session != previous.session ||
-          game != previous.game ||
-          state.showingGame != previous.showingGame) {
+      final gameplayChanged =
+          state.session != previous.session ||
+          (previous.game != null &&
+              (game != previous.game ||
+                  state.showingGame != previous.showingGame));
+      if (recordCompletion ||
+          slot.reconcileClassicProgress ||
+          gameplayChanged) {
+        slot.reconcileClassicProgress = false;
         _saveProgress(slot);
       }
     }
@@ -539,6 +552,27 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
         debugPrint('Could not save the game profile: $error');
       }),
     );
+  }
+
+  Future<void> _saveSettings() async {
+    try {
+      await _profile.write(widget.profileStore);
+    } on Exception catch (error) {
+      debugPrint('Could not save settings and records: $error');
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Settings and records could not be saved.'),
+            action: SnackBarAction(
+              label: 'Retry',
+              onPressed: () => unawaited(_saveSettings()),
+            ),
+          ),
+        );
+    }
   }
 
   Future<void> _choosePuzzle(
@@ -664,15 +698,15 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
                 .map((item) => item.name)
                 .toSet();
             _applySettings();
-            _saveProfile();
           });
+          unawaited(_saveSettings());
         },
         onResetStats: () {
           setState(() {
             _profile.bestTimes.clear();
             _profile.completedDays.clear();
-            _saveProfile();
           });
+          unawaited(_saveSettings());
         },
         onBack: onBack,
         onPrivacy: () => showPrivacyDialog(

@@ -22,6 +22,7 @@ final class MemoryGameStore implements GameStore, GameProfileStore {
   bool failProfileWrites = false;
   bool failProfileWritesAfterBoard = false;
   int resetCount = 0;
+  int profileWrites = 0;
 
   @override
   Future<String?> readSnapshot() async {
@@ -54,6 +55,7 @@ final class MemoryGameStore implements GameStore, GameProfileStore {
 
   @override
   Future<void> writeProfile(String value) async {
+    profileWrites++;
     if (failProfileWrites) throw PlatformException(code: 'storage_io');
     profile = value;
   }
@@ -144,17 +146,28 @@ void main() {
     expect(find.text('NEW GAME'), findsOneWidget);
   });
 
+  testWidgets('opening the app does not write an idle profile', (tester) async {
+    final store = MemoryGameStore(encodeGame(catalog.newGame()))
+      ..profile = '{"settings":["timer"]}';
+    await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
+    await _waitForHome(tester);
+
+    expect(store.profileWrites, 0);
+    expect(store.profile, '{"settings":["timer"]}');
+  });
+
   testWidgets(
     'startup profile read failure preserves saved data and retry restores it',
     (tester) async {
-      final game = catalog.newGame('hard-001');
+      final day = DateTime(2020, 1, 1);
+      final game = catalog.newGame(catalog.dailyId(day));
       final daily = encodeGame(
         game.input(game.givens.indexOf(0), 2, noteMode: true),
       );
       final storedProfile = jsonEncode({
         'settings': ['timer'],
         'bestTimes': {'easy': 42},
-        'dailyDate': DateTime(2020, 1, 1).toIso8601String(),
+        'dailyDate': day.toIso8601String(),
         'dailySnapshot': daily,
       });
       final store = MemoryGameStore(null)
@@ -305,6 +318,59 @@ void main() {
     expect(store.profile, isNot('{invalid'));
     expect(store.snapshot, snapshot);
     expect(store.resetCount, 0);
+  });
+
+  testWidgets('keeps malformed profile fields until confirmed recovery', (
+    tester,
+  ) async {
+    const damaged = '{"dailyDate":42,"dailySnapshot":false}';
+    final classic = encodeGame(catalog.newGame());
+    final store = MemoryGameStore(classic)..profile = damaged;
+    await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
+    await _waitForHome(tester);
+
+    expect(find.text('Reset settings and records'), findsOneWidget);
+    expect(store.profileWrites, 0);
+    expect(store.profile, damaged);
+    await tester.tap(find.text('Reset settings and records'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(find.text('NEW GAME'), findsOneWidget);
+    expect(store.profile, '{}');
+    expect(store.snapshot, classic);
+  });
+
+  testWidgets('protects a Daily board assigned to the wrong date', (
+    tester,
+  ) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final classic = encodeGame(catalog.newGame());
+    final daily = encodeGame(catalog.newGame('easy-001'));
+    final profile = jsonEncode({
+      'dailyDate': today.toIso8601String(),
+      'dailySnapshot': daily,
+    });
+    final store = MemoryGameStore(classic)..profile = profile;
+    await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
+    await _waitForHome(tester);
+    final action = find.byKey(const ValueKey('daily-action'));
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Saved progress could not be opened.'), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(store.profile, profile);
+    expect(store.profileWrites, 0);
+    await tester.tap(find.text('Discard saved progress?'));
+    await tester.pumpAndSettle();
+    expect(store.profile, profile);
+    await tester.tap(find.text('Start new puzzle'));
+    await tester.pumpAndSettle();
+    expect((jsonDecode(store.profile!) as Map)['dailySnapshot'], isNull);
+    expect(store.snapshot, classic);
   });
 
   testWidgets('opens privacy policy directly from settings', (tester) async {
@@ -740,7 +806,9 @@ void main() {
     tester,
   ) async {
     final classic = encodeGame(catalog.newGame().input(0, 5, noteMode: false));
-    final daily = encodeGame(catalog.newGame('hard-001'));
+    final daily = encodeGame(
+      catalog.newGame(catalog.dailyId(DateTime(2021, 2, 28))),
+    );
     final store = MemoryGameStore(classic)
       ..profile = jsonEncode({
         'settings': ['timer'],
@@ -777,5 +845,48 @@ void main() {
     expect(cleared['settings'], ['timer']);
     expect(cleared['dailySnapshot'], daily);
     expect(store.snapshot, classic);
+  });
+
+  testWidgets('settings and record writes can be retried after failure', (
+    tester,
+  ) async {
+    final store = MemoryGameStore(null)
+      ..profile = '{"settings":["timer"],"bestTimes":{"easy":42}}';
+    await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
+    await _waitForHome(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    final timer = find.text('Timer');
+    await tester.ensureVisible(timer);
+    store.failProfileWrites = true;
+    await tester.tap(timer);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Settings and records could not be saved.'),
+      findsOneWidget,
+    );
+    expect((jsonDecode(store.profile!) as Map)['settings'], ['timer']);
+    store.failProfileWrites = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect((jsonDecode(store.profile!) as Map)['settings'], isEmpty);
+
+    final reset = find.text('Reset Stats');
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    store.failProfileWrites = true;
+    await tester.tap(find.text('Tap again to confirm'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Settings and records could not be saved.'),
+      findsOneWidget,
+    );
+    expect((jsonDecode(store.profile!) as Map)['bestTimes'], {'easy': 42});
+    store.failProfileWrites = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect((jsonDecode(store.profile!) as Map)['bestTimes'], isEmpty);
   });
 }

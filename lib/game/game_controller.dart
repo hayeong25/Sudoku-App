@@ -357,7 +357,11 @@ final class GameController extends ChangeNotifier {
       final game = snapshot == null
           ? _catalog.newGame()
           : decodeGame(snapshot, _catalog);
-      if (game == null) throw const UnreadableSaveException();
+      final day = snapshot == null ? null : restoredDay;
+      if (game == null ||
+          (day != null && game.puzzleId != _catalog.dailyId(day))) {
+        throw const UnreadableSaveException();
+      }
       final progress = restoreProgress?.call(snapshot);
       _publish(
         SudokuState(
@@ -365,7 +369,7 @@ final class GameController extends ChangeNotifier {
           session: session,
           started:
               progress != null || (snapshot != null && restoredDay != null),
-          day: snapshot == null ? null : restoredDay,
+          day: day,
           mistakes: progress?.mistakes ?? 0,
           hints: progress?.hints ?? 2,
         ),

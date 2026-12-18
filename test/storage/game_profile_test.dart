@@ -49,13 +49,15 @@ void main() {
   final day = DateTime(2026, 12, 11);
   late SudokuCatalog catalog;
   late String classicBoard;
+  late String dailyId;
   late String dailyBoard;
   late String dailyFingerprint;
 
   setUpAll(() async {
     catalog = await SudokuCatalog.load();
     classicBoard = encodeGame(catalog.newGame('easy-002'));
-    dailyBoard = encodeGame(catalog.newGame('medium-001'));
+    dailyId = catalog.dailyId(day);
+    dailyBoard = encodeGame(catalog.newGame(dailyId));
     dailyFingerprint = gameSnapshotFingerprint(dailyBoard);
   });
 
@@ -63,7 +65,7 @@ void main() {
     'settings': ['timer'],
     'bestTimes': {'easy': 67},
     'completedDays': {DateTime(2026, 12, 10).toIso8601String(): 59},
-    'activePuzzle': 'medium-001',
+    'activePuzzle': dailyId,
     'activeSnapshot': fingerprint ?? dailyFingerprint,
     'activeDay': activeDay?.toIso8601String(),
     'elapsed': 120,
@@ -71,8 +73,18 @@ void main() {
     'hints': 1,
   });
 
-  test('rejects malformed and non-object profiles without writing', () async {
-    for (final invalid in ['{invalid', '[]', 'null']) {
+  test('rejects malformed profiles without writing', () async {
+    for (final invalid in [
+      '{invalid',
+      '[]',
+      'null',
+      '{"dailyDate":42,"dailySnapshot":false}',
+      '{"dailyDate":"2026-02-31","dailySnapshot":"board"}',
+      '{"classic":{"elapsed":"42"}}',
+      '{"completedDays":{"2026-01-01":"42"}}',
+      '{"pendingClassic":{"elapsed":42}}',
+      '{"settings":[true]}',
+    ]) {
       final store = _MemoryStore()..profile = invalid;
       await expectLater(
         GameProfile.load(store),
@@ -100,7 +112,7 @@ void main() {
     expect(profile.enabledSettings, {'timer'});
     expect(profile.bestTimes, {SudokuDifficulty.easy: 67});
     expect(profile.completedDays, {DateTime(2026, 12, 10): 59});
-    expect(profile.classic.puzzleId, 'medium-001');
+    expect(profile.classic.puzzleId, dailyId);
     expect(profile.classic.fingerprint, dailyFingerprint);
     expect(profile.classic.elapsed, 120);
     expect(profile.classic.mistakes, 2);
@@ -154,6 +166,38 @@ void main() {
     await restarted.migrateLegacyDaily(store, store, catalog);
     expect(store.snapshot, classicBoard);
     expect(restarted.dailySnapshot, dailyBoard);
+  });
+
+  test('leaves a legacy board assigned to the wrong date in Classic', () async {
+    final wrongDay = DateTime(day.year, day.month, day.day + 1);
+    final store = _MemoryStore()
+      ..profile = oldProfile(activeDay: wrongDay)
+      ..snapshot = dailyBoard;
+    final profile = await GameProfile.load(store);
+    await profile.migrateLegacyDaily(store, store, catalog);
+
+    expect(store.snapshot, dailyBoard);
+    expect(profile.classic.fingerprint, dailyFingerprint);
+    expect(profile.dailySnapshot, isNull);
+  });
+
+  test('keeps both boards if a staged migration has the wrong date', () async {
+    final wrongDay = DateTime(day.year, day.month, day.day + 1);
+    final store = _MemoryStore()
+      ..profile = jsonEncode({
+        ...jsonDecode(oldProfile(activeDay: wrongDay)) as Map<String, dynamic>,
+        'dailyDate': wrongDay.toIso8601String(),
+        'dailySnapshot': dailyBoard,
+        'migrationFingerprint': dailyFingerprint,
+      })
+      ..snapshot = dailyBoard;
+    final profile = await GameProfile.load(store);
+    await profile.migrateLegacyDaily(store, store, catalog);
+
+    expect(store.snapshot, dailyBoard);
+    expect(profile.classic.fingerprint, dailyFingerprint);
+    expect(profile.dailySnapshot, dailyBoard);
+    expect(profile.dailyDate, wrongDay);
   });
 
   test(
@@ -270,7 +314,7 @@ void main() {
         store,
         store,
         dailyBoard,
-        progress: PuzzleProgress(puzzleId: 'medium-001', elapsed: 170),
+        progress: PuzzleProgress(puzzleId: dailyId, elapsed: 170),
       );
       final retried = await GameProfile.load(store);
       retried.resolveClassicProgress(gameSnapshotFingerprint(store.snapshot!));
@@ -352,7 +396,7 @@ void main() {
     final dailyStore = DailyGameStore(profile, store);
     final liveProgress = profile.daily;
     final progress = PuzzleProgress(
-      puzzleId: 'medium-001',
+      puzzleId: dailyId,
       fingerprint: dailyFingerprint,
       elapsed: 39,
       mistakes: 1,
@@ -363,7 +407,7 @@ void main() {
     final restored = await GameProfile.load(store);
     expect(restored.dailyDate, day);
     expect(restored.dailySnapshot, dailyBoard);
-    expect(restored.daily.puzzleId, 'medium-001');
+    expect(restored.daily.puzzleId, dailyId);
     expect(restored.daily.fingerprint, dailyFingerprint);
     expect(restored.daily.elapsed, 39);
     expect(restored.daily.mistakes, 1);
