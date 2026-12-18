@@ -205,6 +205,105 @@ void main() {
     }
   });
 
+  testWidgets('large daily picker selects past dates and reports progress', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(411, 659));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final today = DateTime(2026, 5, 12);
+    var now = today;
+    final ongoing = DateTime(2026, 5, 10);
+    final solved = DateTime(2026, 4, 30);
+    DateTime? played;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: _home(
+            canContinue: true,
+            onContinue: () {},
+            onPlay: (_) {},
+            now: () => now,
+            currentDaily: ongoing,
+            completedDays: {solved: '04:52'},
+            onDaily: (date) => played = date,
+          ),
+        ),
+      ),
+    );
+    final opener = find.byTooltip('Choose daily date');
+    expect(tester.getSize(opener), const Size.square(kMinInteractiveDimension));
+    final dialog = find.byType(Dialog);
+    Finder inside(Finder finder) =>
+        find.descendant(of: dialog, matching: finder);
+    String dateLabel(DateTime day) =>
+        MaterialLocalizations.of(tester.element(dialog)).formatFullDate(day);
+
+    await tester.tap(opener);
+    await tester.pumpAndSettle();
+    expect(find.text('Play a daily puzzle'), findsOneWidget);
+    expect(inside(find.text('In progress')), findsOneWidget);
+    expect(
+      inside(find.text(dateLabel(today.add(const Duration(days: 1))))),
+      findsNothing,
+    );
+    final next = inside(find.byTooltip('Next month'));
+    final previous = inside(find.byTooltip('Previous month'));
+    final cancel = inside(find.widgetWithText(TextButton, 'Cancel'));
+    expect(tester.getSize(next), const Size.square(kMinInteractiveDimension));
+    expect(
+      tester.getSize(previous),
+      const Size.square(kMinInteractiveDimension),
+    );
+    expect(
+      tester.getSize(cancel).height,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+    );
+    expect(
+      tester
+          .widget<IconButton>(
+            find.ancestor(of: next, matching: find.byType(IconButton)),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(played, isNull);
+
+    await tester.tap(opener);
+    await tester.pumpAndSettle();
+    await tester.tap(previous);
+    await tester.pumpAndSettle();
+    expect(find.text('April 2026'), findsOneWidget);
+    final date = find.widgetWithText(TextButton, dateLabel(solved));
+    expect(
+      tester.getSize(date).width,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+    );
+    expect(
+      tester.getSize(date).height,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+    );
+    expect(inside(find.text('Solved, 04:52')), findsOneWidget);
+    await tester.tap(date);
+    await tester.pumpAndSettle();
+    expect(played, solved);
+    expect(dialog, findsNothing);
+
+    played = null;
+    await tester.tap(opener);
+    await tester.pumpAndSettle();
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    final oldToday = find.widgetWithText(TextButton, dateLabel(today));
+    now = DateTime(2026, 5, 11);
+    await tester.tap(oldToday);
+    await tester.pumpAndSettle();
+    expect(played, isNull);
+    expect(find.text('MAY 11'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('short home preserves large text and usable game targets', (
     tester,
   ) async {
@@ -293,6 +392,23 @@ void main() {
     expect(find.byTooltip('Stats').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Settings').hitTestable(), findsOneWidget);
     expect(find.byType(Scrollable), findsOneWidget);
+    final dateChooser = find.byTooltip('Choose daily date');
+    expect(
+      tester.getSize(dateChooser),
+      const Size.square(kMinInteractiveDimension),
+    );
+    await tester.tap(dateChooser);
+    await tester.pumpAndSettle();
+    final cancel = find.widgetWithText(TextButton, 'Cancel');
+    await tester.ensureVisible(cancel);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(cancel).height,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+    );
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     final daily = find.byKey(const ValueKey('daily-action'));
     await tester.ensureVisible(daily);
     await tester.pumpAndSettle();

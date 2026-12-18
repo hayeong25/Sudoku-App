@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/puzzle_catalog.dart';
+import 'sudoku_dialogs.dart';
+import 'sudoku_viewport.dart';
 
 const _surface = Color(0xFF181B20);
 const _panel = Color(0xFF1E2228);
@@ -325,6 +327,98 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     widget.onDaily(_selectedDate);
   }
 
+  Future<void> _chooseDailyDate() async {
+    var month = DateTime(_selectedDate.year, _selectedDate.month);
+    final date = await showDialog<DateTime>(
+      context: context,
+      anchorPoint: sudokuDialogAnchor(
+        Navigator.of(context, rootNavigator: true).context,
+      ),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final today = DateUtils.dateOnly(widget.now());
+          final latestMonth = DateTime(today.year, today.month);
+          final shown = month.isAfter(latestMonth) ? latestMonth : month;
+          final isCurrentMonth = shown == latestMonth;
+          final lastDay = isCurrentMonth
+              ? today.day
+              : DateUtils.getDaysInMonth(shown.year, shown.month);
+          final localizations = MaterialLocalizations.of(context);
+          return SudokuChoiceDialog(
+            key: ValueKey(shown),
+            title: 'Play a daily puzzle',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                Text(
+                  localizations.formatMonthYear(shown),
+                  textAlign: TextAlign.center,
+                ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    _IconAction(
+                      Icons.chevron_left,
+                      'Previous month',
+                      () => setDialogState(
+                        () => month = DateTime(shown.year, shown.month - 1),
+                      ),
+                    ),
+                    _IconAction(
+                      Icons.chevron_right,
+                      'Next month',
+                      isCurrentMonth
+                          ? null
+                          : () => setDialogState(
+                              () =>
+                                  month = DateTime(shown.year, shown.month + 1),
+                            ),
+                    ),
+                  ],
+                ),
+                for (var day = lastDay; day >= 1; day--)
+                  _dailyDateChoice(
+                    dialogContext,
+                    DateTime(shown.year, shown.month, day),
+                    today,
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (date != null && mounted) {
+      setState(() => _selectedDate = date);
+      _playDaily();
+    }
+  }
+
+  Widget _dailyDateChoice(BuildContext context, DateTime date, DateTime today) {
+    final inProgress = DateUtils.isSameDay(date, widget.currentDaily);
+    final status = _dailyStatus(
+      date == today,
+      inProgress,
+      widget.completedDays[date],
+    );
+    return Semantics(
+      selected: date == _selectedDate,
+      child: TextButton(
+        style: sudokuChoiceButtonStyle,
+        onPressed: () => Navigator.pop(context, date),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(MaterialLocalizations.of(context).formatFullDate(date)),
+            if (status != null) Text(status),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final month = DateTime(_selectedDate.year, _selectedDate.month);
@@ -343,10 +437,18 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
       height: 22 / 18,
       letterSpacing: -0.375,
     );
-    final actions = Row(
-      mainAxisSize: MainAxisSize.min,
+    final showDateChooser =
+        Theme.of(context).platform == TargetPlatform.android;
+    final actions = Wrap(
       spacing: 4,
+      runSpacing: 4,
       children: [
+        if (showDateChooser)
+          _IconAction(
+            Icons.calendar_month_outlined,
+            'Choose daily date',
+            _chooseDailyDate,
+          ),
         _IconAction(Icons.bar_chart, 'Stats', widget.onStats),
         _IconAction(Icons.settings_outlined, 'Settings', widget.onSettings),
       ],
@@ -360,7 +462,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     );
     final inlineWidth =
         logoWidth +
-        kMinInteractiveDimension * 2 +
+        (kMinInteractiveDimension + 4) * (showDateChooser ? 3 : 2) -
         4 +
         headerGap * 2 +
         wordWidth;
@@ -851,13 +953,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     final isToday = date == today;
     final future = date.isAfter(today);
     final selected = date == _selectedDate;
-    final status = [
-      if (isToday) 'Today',
-      if (inProgress)
-        'In progress'
-      else if (solved)
-        'Solved, ${completed[date]}',
-    ];
+    final status = _dailyStatus(isToday, inProgress, completed[date]);
     final fill = inProgress
         ? _raised
         : solved
@@ -892,7 +988,7 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
       selected: selected,
       enabled: !future,
       label: MaterialLocalizations.of(context).formatFullDate(date),
-      value: status.isEmpty ? null : status.join(', '),
+      value: status,
       child: Material(
         color: fill,
         child: InkWell(
@@ -932,6 +1028,17 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
       ),
     );
   }
+}
+
+String? _dailyStatus(bool today, bool inProgress, String? completedTime) {
+  final parts = [
+    if (today) 'Today',
+    if (inProgress)
+      'In progress'
+    else if (completedTime != null)
+      'Solved, $completedTime',
+  ];
+  return parts.isEmpty ? null : parts.join(', ');
 }
 
 class _Page extends StatelessWidget {
