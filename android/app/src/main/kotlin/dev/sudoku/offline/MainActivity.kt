@@ -39,6 +39,9 @@ class MainActivity : FlutterActivity() {
                     try {
                         val arguments = call.arguments
                         when (call.method) {
+                            "readAppVersion" -> result.success(
+                                packageManager.getPackageInfo(packageName, 0).versionName
+                            )
                             "readSnapshot" -> {
                                 if (arguments == null) {
                                     result.success(store.readSnapshot())

@@ -26,6 +26,16 @@ final class PlatformGameStore implements GameStore, GameProfileStore {
 
   static const _channel = MethodChannel('dev.sudoku.offline/game_store');
 
+  static Future<String?> readAppVersion() async {
+    try {
+      return await _channel.invokeMethod<String>('readAppVersion');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   @override
   Future<String?> readSnapshot() => _read('readSnapshot');
 

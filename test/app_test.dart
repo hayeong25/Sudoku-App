@@ -106,6 +106,25 @@ void main() {
     expect(find.text('Continue'), findsNothing);
   });
 
+  testWidgets('shows the installed version on entry and in settings', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      SudokuApp(
+        catalog: catalog,
+        store: MemoryGameStore(null),
+        appVersion: Future.value('1.2.3'),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('v1.2.3'), findsOneWidget);
+
+    await _waitForHome(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('v1.2.3'), findsOneWidget);
+  });
+
   testWidgets('keeps entry visible during a slow initial save read', (
     tester,
   ) async {

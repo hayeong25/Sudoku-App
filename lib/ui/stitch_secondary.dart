@@ -231,7 +231,7 @@ class StitchSettingsScreen extends StatefulWidget {
     super.key,
   });
 
-  final String version;
+  final String? version;
   final Set<StitchSetting> enabled;
   final ValueChanged<StitchSetting> onToggle;
   final VoidCallback onResetStats;

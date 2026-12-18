@@ -63,10 +63,11 @@ const _mono = TextStyle(
 class StitchEntryScreen extends StatelessWidget {
   const StitchEntryScreen({super.key, required this.version});
 
-  final String version;
+  final String? version;
 
   @override
   Widget build(BuildContext context) {
+    final version = this.version;
     return _Page(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -77,13 +78,14 @@ class StitchEntryScreen extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Align(
-                    alignment: Alignment.topRight,
-                    child: Text(
-                      version.startsWith('v') ? version : 'v$version',
-                      style: _mono.copyWith(color: _mint),
+                  if (version != null)
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: Text(
+                        version.startsWith('v') ? version : 'v$version',
+                        style: _mono.copyWith(color: _mint),
+                      ),
                     ),
-                  ),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 32),
                     child: Column(

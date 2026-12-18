@@ -7,13 +7,6 @@ import UIKit
   private let gameStore = IOSGameStore()
   private let gameStoreQueue = DispatchQueue(label: "dev.sudoku.offline.game_store")
 
-  override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-  ) -> Bool {
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let channel = FlutterMethodChannel(
@@ -24,6 +17,9 @@ import UIKit
     channel.setMethodCallHandler { [store = gameStore, queue = gameStoreQueue] call, result in
       let operation: () throws -> String?
       switch call.method {
+      case "readAppVersion":
+        result(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        return
       case "readSnapshot":
         guard call.arguments == nil else {
           result(FlutterError(code: "invalid_arguments", message: nil, details: nil))

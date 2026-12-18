@@ -20,8 +20,6 @@ import 'ui/sudoku_dialogs.dart';
 import 'ui/sudoku_screen.dart';
 import 'ui/sudoku_viewport.dart';
 
-const _appVersion = 'v0.2.0';
-const _startupEntry = StitchEntryScreen(version: _appVersion);
 const _fontLicenses = {
   'Unbounded': 'Unbounded-OFL.txt',
   'Noto Sans KR': 'NotoSansKR-OFL.txt',
@@ -50,7 +48,10 @@ void main() {
     }
   });
   runApp(
-    SudokuApp(firstFrameRasterized: binding.waitUntilFirstFrameRasterized),
+    SudokuApp(
+      firstFrameRasterized: binding.waitUntilFirstFrameRasterized,
+      appVersion: PlatformGameStore.readAppVersion(),
+    ),
   );
 }
 
@@ -60,11 +61,13 @@ class SudokuApp extends StatefulWidget {
     this.catalog,
     this.store = const PlatformGameStore(),
     this.firstFrameRasterized,
+    this.appVersion,
   });
 
   final SudokuCatalog? catalog;
   final GameStore store;
   final Future<void>? firstFrameRasterized;
+  final Future<String?>? appVersion;
 
   @override
   State<SudokuApp> createState() => _SudokuAppState();
@@ -74,6 +77,7 @@ class _SudokuAppState extends State<SudokuApp> {
   late Future<_StartupResult> _data;
   Timer? _entryTimer;
   bool _showEntry = true;
+  String? _appVersion;
 
   GameProfileStore? get _profileStore {
     final store = widget.store;
@@ -84,6 +88,11 @@ class _SudokuAppState extends State<SudokuApp> {
   void initState() {
     super.initState();
     _data = _loadData();
+    widget.appVersion?.then((version) {
+      if (mounted && version != null && version.isNotEmpty) {
+        setState(() => _appVersion = 'v$version');
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await widget.firstFrameRasterized;
       if (!mounted) return;
@@ -179,10 +188,15 @@ class _SudokuAppState extends State<SudokuApp> {
               profileStore: _profileStore,
               profile: data.profile,
               showEntry: _showEntry,
+              appVersion: _appVersion,
             );
           }
           if (_showEntry || result.connectionState != ConnectionState.done) {
-            return const Scaffold(body: SudokuViewport(child: _startupEntry));
+            return Scaffold(
+              body: SudokuViewport(
+                child: StitchEntryScreen(version: _appVersion),
+              ),
+            );
           }
           final damagedProfile = result.data?.damagedProfile == true;
           final profileStore = _profileStore;
@@ -259,6 +273,7 @@ class _SudokuHome extends StatefulWidget {
     required this.profileStore,
     required this.profile,
     required this.showEntry,
+    required this.appVersion,
   });
 
   final SudokuCatalog catalog;
@@ -266,6 +281,7 @@ class _SudokuHome extends StatefulWidget {
   final GameProfileStore? profileStore;
   final GameProfile profile;
   final bool showEntry;
+  final String? appVersion;
 
   @override
   State<_SudokuHome> createState() => _SudokuHomeState();
@@ -639,7 +655,7 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
   void _openSettings() => _openPage(
     (onBack) => StatefulBuilder(
       builder: (context, setPageState) => StitchSettingsScreen(
-        version: _appVersion,
+        version: widget.appVersion,
         enabled: _enabled,
         onToggle: (setting) {
           setPageState(() {
@@ -717,7 +733,7 @@ class _SudokuHomeState extends State<_SudokuHome> with WidgetsBindingObserver {
           !state.replacingPuzzle;
       final Widget screen;
       if (widget.showEntry || (game == null && !state.storageError)) {
-        screen = _startupEntry;
+        screen = StitchEntryScreen(version: widget.appVersion);
       } else if (_showStorage &&
           (state.storageError || game == null || state.replacingPuzzle)) {
         screen = StorageScreen(

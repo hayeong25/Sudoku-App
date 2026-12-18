@@ -27,13 +27,12 @@ Git으로 관리하는 소스·설정·리소스·문서 폴더와 주요 파일
 │   │       ├── debug/                # 디버그용 AndroidManifest.xml
 │   │       ├── main/                 # 앱 매니페스트, Kotlin 코드, 리소스
 │   │       │   ├── kotlin/dev/sudoku/offline/  # Flutter 호스트와 DataStore 저장 연동
-│   │       │   │   ├── MainActivity.kt       # Flutter 저장 채널 등록
+│   │       │   │   ├── MainActivity.kt       # Flutter 저장 채널과 설치 버전 조회
 │   │       │   │   └── AndroidGameStore.kt   # DataStore 게임 진행 저장·복구
 │   │       │   └── res/               # Android 리소스
-│   │       │       ├── drawable-v21/  # API 21 이상용 시작 화면 배경
 │   │       │       ├── drawable-v26/  # API 26 이상용 적응형 앱 아이콘
 │   │       │       ├── drawable/      # 앱 아이콘과 기본 시작 화면 배경
-│   │       │       ├── values-night/  # 야간 테마와 색상
+│   │       │       ├── values-night/  # 야간 테마
 │   │       │       ├── values/        # 기본 테마, 색상, 아이콘 색상
 │   │       │       └── xml/           # 지원 언어와 데이터 추출 규칙
 │   │       ├── profile/              # 프로파일 빌드용 AndroidManifest.xml
@@ -58,9 +57,8 @@ Git으로 관리하는 소스·설정·리소스·문서 폴더와 주요 파일
 │   ├── Runner.xcworkspace/           # Xcode 작업 공간
 │   │   └── xcshareddata/             # 워크스페이스 공유 설정
 │   ├── Runner/                      # Swift 호스트, 네이티브 저장소, 앱 설정
-│   │   ├── Assets.xcassets/          # 앱 아이콘과 시작 이미지 카탈로그
-│   │   │   ├── AppIcon.appiconset/   # 크기별 앱 아이콘
-│   │   │   └── LaunchImage.imageset/ # 해상도별 시작 이미지
+│   │   ├── Assets.xcassets/          # 앱 아이콘 카탈로그
+│   │   │   └── AppIcon.appiconset/   # 크기별 앱 아이콘
 │   │   ├── Base.lproj/              # 메인·시작 화면 스토리보드
 │   │   └── IOSGameStore.swift        # iOS 게임 진행·프로필 파일 저장과 복구
 │   └── RunnerTests/                  # iOS 네이티브 저장 테스트
