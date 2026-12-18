@@ -8,6 +8,61 @@ String difficultyLabel(SudokuDifficulty difficulty) => switch (difficulty) {
   SudokuDifficulty.hard => 'Hard',
 };
 
+final sudokuChoiceButtonStyle = TextButton.styleFrom(
+  minimumSize: const Size.square(kMinInteractiveDimension),
+  visualDensity: VisualDensity.standard,
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  alignment: AlignmentDirectional.centerStart,
+  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+);
+
+class SudokuChoiceDialog extends StatelessWidget {
+  const SudokuChoiceDialog({
+    required this.title,
+    required this.child,
+    this.extraAction,
+    super.key,
+  });
+
+  final String title;
+  final Widget child;
+  final Widget? extraAction;
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.all(8),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 384),
+      child: SingleChildScrollView(
+        key: ValueKey(title),
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 4,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            ),
+            Wrap(
+              spacing: 4,
+              children: [
+                TextButton(
+                  style: sudokuChoiceButtonStyle,
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                if (extraAction case final action?) action,
+              ],
+            ),
+            child,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 Future<bool?> showResetDialog(BuildContext context, {Offset? anchorPoint}) =>
     _showNewPuzzleConfirmation(
       context,
