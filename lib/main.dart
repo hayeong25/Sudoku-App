@@ -203,7 +203,7 @@ class _SudokuAppState extends State<SudokuApp> {
           return Scaffold(
             body: SudokuViewport(
               child: Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

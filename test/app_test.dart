@@ -298,12 +298,24 @@ void main() {
   testWidgets('keeps a damaged profile until a reset is confirmed', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 180));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final snapshot = encodeGame(catalog.newGame().input(0, 5, noteMode: false));
     final store = MemoryGameStore(snapshot)..profile = '{invalid';
     await tester.pumpWidget(SudokuApp(catalog: catalog, store: store));
     await _waitForHome(tester);
 
     expect(store.profile, '{invalid');
+    expect(tester.takeException(), isNull);
+    final resetAction = find.text('Reset settings and records');
+    await tester.ensureVisible(resetAction);
+    await tester.pumpAndSettle();
+    expect(resetAction.hitTestable(), findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Reset settings and records'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
