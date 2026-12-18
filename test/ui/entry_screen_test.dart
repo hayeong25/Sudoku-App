@@ -30,6 +30,12 @@ void main() {
       expect(tester.widget<Text>(title).style?.fontSize, 18);
       final logo = tester.widget<Image>(find.byType(Image));
       expect((logo.image as AssetImage).assetName, 'assets/cellbirch_icon.png');
+      for (final label in ['Stats', 'Settings']) {
+        expect(
+          tester.getSize(find.byTooltip(label)),
+          const Size.square(kMinInteractiveDimension),
+        );
+      }
       expect(find.text('Continue'), findsNothing);
       await tester.tap(find.text('Normal'));
       await tester.tap(find.byKey(const ValueKey('new-game-play')));

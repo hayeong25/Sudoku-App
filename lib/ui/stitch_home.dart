@@ -331,10 +331,11 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
     final dayCount = DateUtils.getDaysInMonth(month.year, month.month);
     final sixWeeks = month.weekday - DateTime.monday + dayCount > 35;
     final compactCards = sixWeeks && widget.canContinue;
+    const logoWidth = 34.0;
     final logo = Image.asset(
       'assets/cellbirch_icon.png',
-      width: 34,
-      height: 34,
+      width: logoWidth,
+      height: logoWidth,
       excludeFromSemantics: true,
     );
     final titleStyle = _brand.copyWith(
@@ -350,87 +351,118 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
         _IconAction(Icons.settings_outlined, 'Settings', widget.onSettings),
       ],
     );
-    return _Page(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: _line)),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth < 150) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 4,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        runSpacing: 4,
-                        children: [logo, actions],
-                      ),
-                      FittedBox(
-                        alignment: Alignment.centerLeft,
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          'Cellbirch\nSudoku',
-                          semanticsLabel: 'Cellbirch Sudoku',
-                          style: titleStyle,
-                        ),
-                      ),
-                    ],
-                  );
-                }
-                return Row(
-                  spacing: 8,
-                  children: [
-                    logo,
-                    Expanded(
-                      child: Text('Cellbirch Sudoku', style: titleStyle),
-                    ),
-                    actions,
-                  ],
-                );
-              },
-            ),
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final scroll =
-                    constraints.maxWidth < 320 ||
-                    constraints.maxHeight < 480 ||
-                    MediaQuery.textScalerOf(context).scale(13) > 16;
-                final content = Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: sixWeeks ? 10 : 12,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: sixWeeks ? 8 : 12,
-                    children: [
-                      if (widget.canContinue)
-                        _continueCard(sixWeeks, scroll: scroll),
-                      _newGameCard(compactCards, scroll: scroll),
-                      _calendarCard(month, dayCount, scroll: scroll),
-                    ],
-                  ),
-                );
-                if (scroll || !widget.canContinue) {
-                  return SingleChildScrollView(primary: false, child: content);
-                }
-                return FittedBox(
-                  alignment: Alignment.topCenter,
+    const title = 'Cellbirch Sudoku';
+    const headerGap = 8.0;
+    final wordWidth = TextPainter.computeWidth(
+      text: TextSpan(text: 'Cellbirch', style: titleStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    final inlineWidth =
+        logoWidth +
+        kMinInteractiveDimension * 2 +
+        4 +
+        headerGap * 2 +
+        wordWidth;
+    final header = Container(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: _line)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < inlineWidth) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  runSpacing: 4,
+                  children: [logo, actions],
+                ),
+                FittedBox(
+                  alignment: Alignment.centerLeft,
                   fit: BoxFit.scaleDown,
-                  child: SizedBox(width: constraints.maxWidth, child: content),
-                );
-              },
-            ),
-          ),
+                  child: Text(
+                    'Cellbirch\nSudoku',
+                    semanticsLabel: title,
+                    style: titleStyle,
+                  ),
+                ),
+              ],
+            );
+          }
+          return Row(
+            spacing: headerGap,
+            children: [
+              logo,
+              Expanded(child: Text(title, style: titleStyle)),
+              actions,
+            ],
+          );
+        },
+      ),
+    );
+    Widget cards({required bool scroll}) => Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: sixWeeks ? 10 : 12,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: sixWeeks ? 8 : 12,
+        children: [
+          if (widget.canContinue) _continueCard(sixWeeks, scroll: scroll),
+          _newGameCard(compactCards, scroll: scroll),
+          _calendarCard(month, dayCount, scroll: scroll),
         ],
+      ),
+    );
+    return _Page(
+      child: LayoutBuilder(
+        builder: (context, viewport) {
+          if (viewport.maxHeight < 250) {
+            return SingleChildScrollView(
+              primary: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [header, cards(scroll: true)],
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scroll =
+                        constraints.maxWidth < 320 ||
+                        constraints.maxHeight < 480 ||
+                        MediaQuery.textScalerOf(context).scale(13) > 16;
+                    final content = cards(scroll: scroll);
+                    if (scroll || !widget.canContinue) {
+                      return SingleChildScrollView(
+                        primary: false,
+                        child: content,
+                      );
+                    }
+                    return FittedBox(
+                      alignment: Alignment.topCenter,
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: constraints.maxWidth,
+                        child: content,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -678,12 +710,14 @@ class _StitchHomeScreenState extends State<StitchHomeScreen> {
       'Previous month',
       () => _moveMonth(-1, today),
       size: scroll ? kMinInteractiveDimension : 28,
+      compactIcon: true,
     );
     final nextMonth = _IconAction(
       Icons.chevron_right,
       'Next month',
       DateUtils.isSameMonth(month, today) ? null : () => _moveMonth(1, today),
       size: scroll ? kMinInteractiveDimension : 28,
+      compactIcon: true,
     );
     final monthLabel = Text(
       '${month.year}.${month.month.toString().padLeft(2, '0')}',
@@ -1061,12 +1095,19 @@ class _Action extends StatelessWidget {
 }
 
 class _IconAction extends StatelessWidget {
-  const _IconAction(this.icon, this.label, this.onTap, {this.size = 36});
+  const _IconAction(
+    this.icon,
+    this.label,
+    this.onTap, {
+    this.size = kMinInteractiveDimension,
+    this.compactIcon = false,
+  });
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
   final double size;
+  final bool compactIcon;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
@@ -1075,9 +1116,9 @@ class _IconAction extends StatelessWidget {
       onPressed: onTap,
       tooltip: label,
       padding: EdgeInsets.zero,
-      color: size == 36 ? _ink : _muted,
+      color: compactIcon ? _muted : _ink,
       disabledColor: _muted.withValues(alpha: 0.45),
-      iconSize: size == 36 ? 20 : 16,
+      iconSize: compactIcon ? 16 : 20,
       icon: Icon(icon),
     ),
   );
